@@ -61,6 +61,7 @@ fn generate_route(
         if let HttpRouteNeed::UseCase(use_case) = need {
             file_content_config.use_case_name = use_case.name.clone();
             file_content_config.use_case_attr = use_case.name.to_snake_case();
+            file_content_config.use_case_params = use_case.params.clone();
             file_content_config.use_case_error_type = format!("{}Error", use_case.name);
             file_content_config.error_mapping = use_case.error_mapping.clone();
             break;
@@ -81,7 +82,12 @@ fn get_http_presenter_code_config(name: &str, config: &HttpAdapterConfig) -> Res
         .push_str("use common::HttpPresenter;\n");
     rust_file_content
         .headers
+        .push_str("use auth::UserContext;\n");
+    rust_file_content
+        .headers
         .push_str("use common::{HttpResult, UseCase};\n");
+    rust_file_content.headers.push_str("use common::HttpError;\n");
+    rust_file_content.headers.push_str("use axum::http::StatusCode;\n");
     rust_file_content.headers.push_str("use std::sync::Arc;\n");
     rust_file_content
         .headers
@@ -111,7 +117,7 @@ fn get_http_presenter_code_config(name: &str, config: &HttpAdapterConfig) -> Res
             format!(
                 "{}(Self::{})",
                 route.method.to_string().to_lowercase(),
-                route.name
+                route.name.to_snake_case()
             ),
         );
         axum_imports_methods.insert(route.method.to_string().to_lowercase());

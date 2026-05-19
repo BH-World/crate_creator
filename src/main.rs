@@ -86,7 +86,7 @@ fn gen_code(graph: CrateGraph) -> Result<(), String> {
     } = graph;
 
     generate_cargo_toml(&name, &path)?;
-    generate_main_rs(&name, &path, &adapters, &infrastructures)?;
+    generate_main_rs(&name, &path, &adapters, &applications, &infrastructures)?;
     let created_domains = generate_domains(&name, &path, domains)?;
     generate_infrastructures(&name, &path, infrastructures, &created_domains)?;
     generate_adapters(&name, &path, adapters)?;

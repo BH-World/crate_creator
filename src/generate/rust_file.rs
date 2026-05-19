@@ -30,6 +30,7 @@ pub struct RustRouteFileContent {
     pub params: HashMap<String, String>,
     pub use_case_name: String,
     pub use_case_attr: String,
+    pub use_case_params: Vec<String>,
     pub use_case_error_type: String,
     pub error_mapping: HashMap<String, String>,
 }
@@ -37,13 +38,18 @@ pub struct RustRouteFileContent {
 impl From<&RustPresenterFileContent> for RustRouteFileContent {
     fn from(presenter_content: &RustPresenterFileContent) -> Self {
         Self {
-            headers: presenter_content.headers.clone(),
+            headers: format!(
+                "{}use crate::{};\n",
+                presenter_content.headers,
+                presenter_content.struct_name
+            ),
             function_name: "".to_string(),
             presenter_struct_name: presenter_content.struct_name.clone(),
             presenter_template: presenter_content.templates.clone(),
             params: HashMap::new(),
             use_case_name: String::new(),
             use_case_attr: String::new(),
+            use_case_params: Vec::new(),
             use_case_error_type: String::new(),
             error_mapping: HashMap::new(),
         }
@@ -62,7 +68,14 @@ pub struct RustPresenterFileContent {
 impl ToString for RustRouteFileContent {
     fn to_string(&self) -> String {
         let mut param_declarations = Vec::new();
+        let mut route_param_bindings = Vec::new();
         for (param_name, param_type) in sorted_map_entries(&self.params) {
+            let binding_name = param_name
+                .strip_prefix("Path(")
+                .and_then(|value| value.strip_suffix(')'))
+                .unwrap_or(param_name)
+                .to_string();
+            route_param_bindings.push(binding_name);
             param_declarations.push(format!("        {}: {}", param_name, param_type));
         }
 
@@ -78,39 +91,59 @@ impl ToString for RustRouteFileContent {
             .collect::<Vec<String>>()
             .join(",\n    ");
 
-        let handler_body = if self.use_case_name.is_empty() {
-            "        // TODO: Implement handler logic\n        Ok(Json(serde_json::json!({})))".to_string()
-        } else {
-            let error_mapping_body = if self.error_mapping.is_empty() {
-                "                format!(\"Use case error: {:?}\", e)".to_string()
+        let mut input_fields = Vec::new();
+        for param_name in &self.use_case_params {
+            let value = if param_name == "user_id" {
+                "user_ctx.user_id".to_string()
+            } else if route_param_bindings.contains(param_name) {
+                param_name.clone()
             } else {
-                let mapped_arms = self
-                    .error_mapping
-                    .iter()
-                    .map(|(use_case_error, http_error)| {
-                        let pattern = if use_case_error == "Unknown" {
-                            format!("{}::Unknown(_)", self.use_case_error_type)
-                        } else {
-                            format!("{}::{}", self.use_case_error_type, use_case_error)
-                        };
-                        format!("                    {} => \"{}\".to_string(),", pattern, http_error)
-                    })
-                    .collect::<Vec<String>>()
-                    .join("\n");
-
-                format!(
-                    "                match e {{\n{}\n                    _ => format!(\"Use case error: {{:?}}\", e),\n                }}",
-                    mapped_arms
-                )
+                "Default::default()".to_string()
             };
+            input_fields.push(format!("            {}: {},", param_name, value));
+        }
 
+        let input_block = if input_fields.is_empty() {
+            format!("        let input = {}Input {{}};", self.use_case_name)
+        } else {
             format!(
-                "        let input = {}Input {{}};\n        match presenter.{}.execute(input).await {{\n            Ok(output) => Ok(Json(serde_json::json!(output))),\n            Err(e) => Err({{\n{}\n            }}),\n        }}",
+                "        let input = {}Input {{\n{}\n        }};",
                 self.use_case_name,
-                self.use_case_attr,
-                error_mapping_body
+                input_fields.join("\n")
             )
         };
+
+        let mut error_arms = Vec::new();
+        for (use_case_error, http_error) in sorted_map_entries(&self.error_mapping) {
+            if use_case_error == "Unknown" {
+                error_arms.push(format!(
+                    "                {}Error::Unknown(msg) => HttpError::internal(msg),",
+                    self.use_case_name
+                ));
+            } else {
+                error_arms.push(format!(
+                    "                {}Error::{} => HttpError::new(StatusCode::{}, \"{}\"),",
+                    self.use_case_name,
+                    use_case_error,
+                    http_error,
+                    http_error
+                ));
+            }
+        }
+
+        if !self.error_mapping.contains_key("Unknown") {
+            error_arms.push(format!(
+                "                {}Error::Unknown(msg) => HttpError::internal(msg),",
+                self.use_case_name
+            ));
+        }
+
+        let handler_body = format!(
+            "{input_block}\n        match presenter.{use_case_attr}.execute(user_ctx.user_id, input).await {{\n            Ok(output) => Ok(Json(serde_json::json!(output))),\n            Err(e) => Err(match e {{\n{error_arms}\n            }}),\n        }}",
+            input_block = input_block,
+            use_case_attr = self.use_case_attr,
+            error_arms = error_arms.join("\n")
+        );
 
         let params_str = if param_declarations.is_empty() {
             String::new()
@@ -127,8 +160,8 @@ where
 {{
     pub(super) async fn {}(
         State(presenter): State<Arc<Self>>,
-        _user_ctx: UserContext{}
-    ) -> HttpResult {{
+        user_ctx: UserContext{}
+    ) -> HttpResult<serde_json::Value> {{
 {}
     }}
 }}",
