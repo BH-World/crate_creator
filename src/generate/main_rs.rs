@@ -78,7 +78,7 @@ fn main_rs_content(
         let presenter_name = format!("{}HttpPresenter", crate_name.to_title_case());
 
         format!(
-            "use {}::adapters::{};\n\n{}\n#[tokio::main]\nasync fn main() -> Result<(), String> {{\n    dotenvy::dotenv().ok();\n    let env_values = init_env();\n\n    let host = env_values\n        .get(\"APP_HOST\")\n        .cloned()\n        .unwrap_or_else(|| \"0.0.0.0\".to_string());\n    let port = env_values\n        .get(\"APP_PORT\")\n        .cloned()\n        .unwrap_or_else(|| \"3000\".to_string());\n    let address = format!(\"{{}}:{{}}\", host, port);\n\n    let _ = address;\n\n    todo!(\"wire use cases and infrastructure, then build {} and call router()\");\n}}\n",
+            "use std::sync::Arc;\n\nuse common::HttpPresenter;\n\nuse {}::adapters::{};\n\n{}\n#[tokio::main]\nasync fn main() -> Result<(), String> {{\n    dotenvy::dotenv().ok();\n    let env_values = init_env();\n\n    let host = env_values\n        .get(\"APP_HOST\")\n        .cloned()\n        .unwrap_or_else(|| \"0.0.0.0\".to_string());\n    let port = env_values\n        .get(\"APP_PORT\")\n        .cloned()\n        .unwrap_or_else(|| \"3000\".to_string());\n    let address = format!(\"{{}}:{{}}\", host, port);\n\n    let presenter = Arc::new({}::new());\n    let app = presenter.router();\n\n    let listener = tokio::net::TcpListener::bind(&address)\n        .await\n        .map_err(|e| format!(\"Failed to bind {{}}: {{}}\", address, e))?;\n\n    println!(\"HTTP server running on {{}}\", address);\n\n    axum::serve(listener, app)\n        .await\n        .map_err(|e| format!(\"HTTP server error: {{}}\", e))\n}}\n",
             lib_name, presenter_name, init_env_fn, presenter_name
         )
     } else {

@@ -79,12 +79,36 @@ impl ToString for RustRouteFileContent {
             .join(",\n    ");
 
         let handler_body = if self.use_case_name.is_empty() {
-            "        todo!(\"implement HTTP handler\");".to_string()
+            "        // TODO: Implement handler logic\n        Ok(Json(serde_json::json!({})))".to_string()
         } else {
+            let error_mapping_body = if self.error_mapping.is_empty() {
+                "                format!(\"Use case error: {:?}\", e)".to_string()
+            } else {
+                let mapped_arms = self
+                    .error_mapping
+                    .iter()
+                    .map(|(use_case_error, http_error)| {
+                        let pattern = if use_case_error == "Unknown" {
+                            format!("{}::Unknown(_)", self.use_case_error_type)
+                        } else {
+                            format!("{}::{}", self.use_case_error_type, use_case_error)
+                        };
+                        format!("                    {} => \"{}\".to_string(),", pattern, http_error)
+                    })
+                    .collect::<Vec<String>>()
+                    .join("\n");
+
+                format!(
+                    "                match e {{\n{}\n                    _ => format!(\"Use case error: {{:?}}\", e),\n                }}",
+                    mapped_arms
+                )
+            };
+
             format!(
-                "        let _ = presenter;\n        todo!(\"implement adapter '{}' with use case '{}'\");",
-                self.function_name.to_snake_case(),
-                self.use_case_name
+                "        let input = {}Input {{}};\n        match presenter.{}.execute(input).await {{\n            Ok(output) => Ok(Json(serde_json::json!(output))),\n            Err(e) => Err({{\n{}\n            }}),\n        }}",
+                self.use_case_name,
+                self.use_case_attr,
+                error_mapping_body
             )
         };
 
@@ -97,20 +121,18 @@ impl ToString for RustRouteFileContent {
         format!(
             "{}
 
-use super::presenter::{};
-
 impl<{}> {}<{}>
 where
     {}
 {{
     pub(super) async fn {}(
-        State(presenter): State<Arc<Self>>{}
-    ) -> HttpResult<serde_json::Value> {{
+        State(presenter): State<Arc<Self>>,
+        _user_ctx: UserContext{}
+    ) -> HttpResult {{
 {}
     }}
 }}",
             self.headers,
-            self.presenter_struct_name,
             template_names,
             self.presenter_struct_name,
             template_names,
