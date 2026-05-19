@@ -1,0 +1,106 @@
+{
+    "name": "user",
+    "adapters": {
+        "http": {
+            "routes": {
+                "GET": [
+                    {
+                        "path": "/{id:i32}",
+                        "name": "get_user_by_id",
+                        "use_case": {
+                            "name": "GetUserById",
+                            "params": ["id"],
+                            "error_mapping": {
+                                "NotFound": "NOT_FOUND",
+                                "Unknown": "INTERNAL_SERVER_ERROR"
+                            }
+                        },
+                        "auth": "jwt"
+                    },
+                    {
+                        "path": "/by-name/{name:String}",
+                        "name": "get_user_by_name",
+                        "use_case": {
+                            "name": "GetUserByName",
+                            "params": ["name"],
+                            "error_mapping": {
+                                "NotFound": "NOT_FOUND",
+                                "Unknown": "INTERNAL_SERVER_ERROR"
+                            }
+                        },
+                        "auth": "jwt"
+                    },
+                    {
+                        "path": "/by-email/{email:String}",
+                        "name": "get_user_by_email",
+                        "use_case": {
+                            "name": "GetUserByEmail",
+                            "params": ["email"],
+                            "error_mapping": {
+                                "NotFound": "NOT_FOUND",
+                                "Unknown": "INTERNAL_SERVER_ERROR"
+                            }
+                        },
+                        "auth": "jwt"
+                    }
+                ]
+            }
+        }
+    },
+    "domains": {
+        "entities": {
+            "User": {
+                "id": "EntityId",
+                "name": "String",
+                "email": "String"
+            }
+        }
+    },
+    "applications": {
+        "use_cases": {
+            "GetUserById": {
+                "output": "User",
+                "errors": ["NotFound"],
+                "needs": {
+                    "storage": "User"
+                }
+            },
+            "GetUserByName": {
+                "input": {
+                    "name": "String"
+                },
+                "output": "User",
+                "errors": ["NotFound"],
+                "needs": {
+                    "storage": "User"
+                }
+            },
+            "GetUserByEmail": {
+                "input": {
+                    "email": "String"
+                },
+                "output": "User",
+                "errors": ["NotFound"],
+                "needs": {
+                    "storage": "User"
+                }
+            }
+        }
+    },
+    "infrastructures": {
+        "storage": {
+            "psql": {
+                "entities": [
+                    {
+                        "name": "User",
+                        "fields": {
+                            "id": "Primary",
+                            "name": "String",
+                            "email": "String"
+                        }
+                    }
+                ]
+            }
+        }
+    }
+}

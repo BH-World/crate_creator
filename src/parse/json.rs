@@ -31,10 +31,12 @@ fn get_name(json: &Value) -> Result<String, String> {
         .ok_or_else(|| "Invalid 'name' field".to_string())
 }
 
-fn create_graph(json: &Value) -> Result<CrateGraph, String> {
+fn create_graph(json: &Value, output: &str) -> Result<CrateGraph, String> {
+    let name = get_name(json)?;
+    let path = format!("{}/{}", output.trim_end_matches('/'), name);
     Ok(CrateGraph {
-        name: get_name(json)?,
-        path: format!("./crate"),
+        name,
+        path,
         adapters: get_adapters(json)?,
         domains: get_domains(json)?,
         applications: get_applications(json)?,
@@ -129,8 +131,8 @@ fn validate_graph(graph: &CrateGraph) -> Result<(), String> {
     Ok(())
 }
 
-pub fn parse_crate(json: &Value) -> Result<CrateGraph, String> {
-    let graph = create_graph(json)?;
+pub fn parse_crate(json: &Value, output: &str) -> Result<CrateGraph, String> {
+    let graph = create_graph(json, output)?;
     validate_graph(&graph)?;
     Ok(graph)
 }

@@ -5,7 +5,7 @@ use crate::parse::{
     infrastructures::{CrateInfrastructure, StorageKind},
 };
 
-use super::tools::create_file;
+use super::tools::{create_file, create_folder};
 
 fn main_rs_file_path(path: &str) -> String {
     format!("{}/src/main.rs", path)
@@ -95,6 +95,8 @@ pub fn generate_main_rs(
     adapters: &[CrateAdapter],
     infrastructures: &[CrateInfrastructure],
 ) -> Result<(), String> {
+    let src_path = format!("{}/src", path);
+    create_folder(&src_path)?;
     create_file(
         &main_rs_file_path(path),
         &main_rs_content(crate_name, adapters, infrastructures),

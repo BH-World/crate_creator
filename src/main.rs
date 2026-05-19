@@ -20,26 +20,37 @@ use crate::{
 
 struct Config {
     file: String,
+    output: String,
 }
 
 fn get_conf() -> Result<Config, String> {
     let args = args().collect::<Vec<String>>();
     let mut conf = Config {
         file: String::new(),
+        output: String::from("./crate"),
     };
 
     if args.len() < 2 {
         return Err("Not enough arguments".to_string());
     }
 
-    for i in 0..args.len() {
+    let mut i = 0;
+    while i < args.len() {
         if args[i] == "-f" || args[i] == "--file" {
             if i + 1 < args.len() {
                 conf.file = args[i + 1].clone();
+                i += 1;
             } else {
                 return Err("No file specified".to_string());
             }
+        } else if i > 0
+            && !args[i].starts_with('-')
+            && args[i - 1] != "-f"
+            && args[i - 1] != "--file"
+        {
+            conf.output = args[i].clone();
         }
+        i += 1;
     }
     Ok(conf)
 }
@@ -83,7 +94,7 @@ fn main() {
         eprintln!("Error: {}", e);
         exit(1);
     });
-    let graph = parse_crate(&content).unwrap_or_else(|e| {
+    let graph = parse_crate(&content, &config.output).unwrap_or_else(|e| {
         eprintln!("Error: {}", e);
         exit(1);
     });
