@@ -1,0 +1,12 @@
+/home/hugo/Perso/hb-world/workspace/helio-workspace/tools/crate_creator/crate/target/debug/deps/user_permission-bd6320342539bef8.d: /home/hugo/Perso/hb-world/workspace/helio-workspace/back/user_permission/src/lib.rs /home/hugo/Perso/hb-world/workspace/helio-workspace/back/user_permission/src/http_presenter.rs /home/hugo/Perso/hb-world/workspace/helio-workspace/back/user_permission/src/migration.rs /home/hugo/Perso/hb-world/workspace/helio-workspace/back/user_permission/src/permissions.rs /home/hugo/Perso/hb-world/workspace/helio-workspace/back/user_permission/src/service.rs /home/hugo/Perso/hb-world/workspace/helio-workspace/back/user_permission/src/storage.rs
+
+/home/hugo/Perso/hb-world/workspace/helio-workspace/tools/crate_creator/crate/target/debug/deps/libuser_permission-bd6320342539bef8.rlib: /home/hugo/Perso/hb-world/workspace/helio-workspace/back/user_permission/src/lib.rs /home/hugo/Perso/hb-world/workspace/helio-workspace/back/user_permission/src/http_presenter.rs /home/hugo/Perso/hb-world/workspace/helio-workspace/back/user_permission/src/migration.rs /home/hugo/Perso/hb-world/workspace/helio-workspace/back/user_permission/src/permissions.rs /home/hugo/Perso/hb-world/workspace/helio-workspace/back/user_permission/src/service.rs /home/hugo/Perso/hb-world/workspace/helio-workspace/back/user_permission/src/storage.rs
+
+/home/hugo/Perso/hb-world/workspace/helio-workspace/tools/crate_creator/crate/target/debug/deps/libuser_permission-bd6320342539bef8.rmeta: /home/hugo/Perso/hb-world/workspace/helio-workspace/back/user_permission/src/lib.rs /home/hugo/Perso/hb-world/workspace/helio-workspace/back/user_permission/src/http_presenter.rs /home/hugo/Perso/hb-world/workspace/helio-workspace/back/user_permission/src/migration.rs /home/hugo/Perso/hb-world/workspace/helio-workspace/back/user_permission/src/permissions.rs /home/hugo/Perso/hb-world/workspace/helio-workspace/back/user_permission/src/service.rs /home/hugo/Perso/hb-world/workspace/helio-workspace/back/user_permission/src/storage.rs
+
+/home/hugo/Perso/hb-world/workspace/helio-workspace/back/user_permission/src/lib.rs:
+/home/hugo/Perso/hb-world/workspace/helio-workspace/back/user_permission/src/http_presenter.rs:
+/home/hugo/Perso/hb-world/workspace/helio-workspace/back/user_permission/src/migration.rs:
+/home/hugo/Perso/hb-world/workspace/helio-workspace/back/user_permission/src/permissions.rs:
+/home/hugo/Perso/hb-world/workspace/helio-workspace/back/user_permission/src/service.rs:
+/home/hugo/Perso/hb-world/workspace/helio-workspace/back/user_permission/src/storage.rs:

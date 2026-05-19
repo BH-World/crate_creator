@@ -1,0 +1,183 @@
+{
+    "name": "house",
+    "adapters": {
+        "http": {
+            "routes": {
+                "GET": [
+                    {
+                        "path": "/",
+                        "name": "my_houses",
+                        "use_case": {
+                            "name": "ListMyHouses",
+                            "params": ["user_id"],
+                            "error_mapping": {
+                                "Forbidden": "UNAUTHORIZED",
+                                "Unknown": "INTERNAL_SERVER_ERROR"
+                            }
+                        },
+                        "auth": "jwt"
+                    },
+                    {
+                        "path": "/{id:i32}",
+                        "name": "get_house",
+                        "use_case": {
+                            "name": "GetHouse",
+                            "params": ["id"],
+                            "error_mapping": {
+                                "NotFound": "NOT_FOUND",
+                                "Forbidden": "FORBIDDEN",
+                                "Unknown": "INTERNAL_SERVER_ERROR"
+                            }
+                        },
+                        "auth": "jwt"
+                    }
+                ],
+                "POST": [
+                    {
+                        "path": "/",
+                        "name": "create_house",
+                        "use_case": {
+                            "name": "CreateHouse",
+                            "params": ["name"],
+                            "error_mapping": {
+                                "Forbidden": "FORBIDDEN",
+                                "Unknown": "INTERNAL_SERVER_ERROR"
+                            }
+                        },
+                        "auth": "jwt",
+                        "body": {
+                            "name": "String"
+                        }
+                    }
+                ],
+                "PATCH": [
+                    {
+                        "path": "/{id:i32}",
+                        "name": "update_house",
+                        "use_case": {
+                            "name": "UpdateHouse",
+                            "params": ["id"],
+                            "error_mapping": {
+                                "NotFound": "NOT_FOUND",
+                                "Forbidden": "FORBIDDEN",
+                                "Unknown": "INTERNAL_SERVER_ERROR"
+                            }
+                        },
+                        "auth": "jwt"
+                    }
+                ],
+                "DELETE": [
+                    {
+                        "path": "/{id:i32}",
+                        "name": "delete_house",
+                        "use_case": {
+                            "name": "DeleteHouse",
+                            "params": ["id"],
+                            "error_mapping": {
+                                "Forbidden": "FORBIDDEN",
+                                "Unknown": "INTERNAL_SERVER_ERROR"
+                            }
+                        },
+                        "auth": "jwt"
+                    }
+                ]
+            }
+        }
+    },
+    "domains": {
+        "entities": {
+            "House": {
+                "id": "EntityId",
+                "name": "String",
+                "owner_id": "UserId"
+            }
+        },
+        "permissions": {
+            "targets": ["house"],
+            "actions": ["create", "read", "update", "delete"]
+        }
+    },
+    "applications": {
+        "use_cases": {
+            "ListMyHouses": {
+                "output": {
+                    "houses": ["House"]
+                },
+                "errors": ["Forbidden"],
+                "needs": {
+                    "storage": "House"
+                }
+            },
+            "GetHouse": {
+                "output": "House",
+                "errors": ["NotFound", "Forbidden"],
+                "needs": {
+                    "permission": {
+                        "target": "house",
+                        "action": "read"
+                    },
+                    "storage": "House"
+                }
+            },
+            "CreateHouse": {
+                "input": {
+                    "name": "String",
+                    "owner_id": "UserId"
+                },
+                "output": "House",
+                "errors": ["Forbidden", "Validation"],
+                "needs": {
+                    "permission": {
+                        "target": "house",
+                        "action": "create"
+                    },
+                    "storage": "House"
+                }
+            },
+            "UpdateHouse": {
+                "input": {
+                    "name?": "String"
+                },
+                "output": "House",
+                "errors": "Forbidden",
+                "needs": {
+                    "permission": {
+                        "target": "house",
+                        "action": "update"
+                    },
+                    "storage": "House"
+                }
+            },
+            "DeleteHouse": {
+                "input": {
+                    "id": "EntityId"
+                },
+                "output": "House",
+                "errors": ["Forbidden"],
+                "needs": {
+                    "permission": {
+                        "target": "house",
+                        "action": "delete"
+                    }
+                },
+                "storage": "House"
+            }
+        }
+    },
+    "infrastructures": {
+        "storage": {
+            "psql": {
+                "entities": [
+                    {
+                        "name": "House",
+                        "fields": {
+                            "id": "Primary",
+                            "name": "String",
+                            "owner_id": "UserId"
+                        }
+                    }
+                ]
+            }
+        }
+    }
+}

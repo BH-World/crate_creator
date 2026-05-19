@@ -1,0 +1,1 @@
+Result<std::iter::Map<std::slice::Iter<'_, Value>, {closure@src/generate/adapters.rs:116:22: 116:28}>, _>

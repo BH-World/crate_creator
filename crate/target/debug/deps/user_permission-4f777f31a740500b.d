@@ -1,0 +1,12 @@
+/home/hugo/Perso/hb-world/workspace/helio-workspace/tools/crate_creator/crate/target/debug/deps/user_permission-4f777f31a740500b.d: /home/hugo/.cargo/git/checkouts/user_permission-59d9115cd971989b/1c22c57/src/lib.rs /home/hugo/.cargo/git/checkouts/user_permission-59d9115cd971989b/1c22c57/src/http_presenter.rs /home/hugo/.cargo/git/checkouts/user_permission-59d9115cd971989b/1c22c57/src/migration.rs /home/hugo/.cargo/git/checkouts/user_permission-59d9115cd971989b/1c22c57/src/permissions.rs /home/hugo/.cargo/git/checkouts/user_permission-59d9115cd971989b/1c22c57/src/service.rs /home/hugo/.cargo/git/checkouts/user_permission-59d9115cd971989b/1c22c57/src/storage.rs
+
+/home/hugo/Perso/hb-world/workspace/helio-workspace/tools/crate_creator/crate/target/debug/deps/libuser_permission-4f777f31a740500b.rlib: /home/hugo/.cargo/git/checkouts/user_permission-59d9115cd971989b/1c22c57/src/lib.rs /home/hugo/.cargo/git/checkouts/user_permission-59d9115cd971989b/1c22c57/src/http_presenter.rs /home/hugo/.cargo/git/checkouts/user_permission-59d9115cd971989b/1c22c57/src/migration.rs /home/hugo/.cargo/git/checkouts/user_permission-59d9115cd971989b/1c22c57/src/permissions.rs /home/hugo/.cargo/git/checkouts/user_permission-59d9115cd971989b/1c22c57/src/service.rs /home/hugo/.cargo/git/checkouts/user_permission-59d9115cd971989b/1c22c57/src/storage.rs
+
+/home/hugo/Perso/hb-world/workspace/helio-workspace/tools/crate_creator/crate/target/debug/deps/libuser_permission-4f777f31a740500b.rmeta: /home/hugo/.cargo/git/checkouts/user_permission-59d9115cd971989b/1c22c57/src/lib.rs /home/hugo/.cargo/git/checkouts/user_permission-59d9115cd971989b/1c22c57/src/http_presenter.rs /home/hugo/.cargo/git/checkouts/user_permission-59d9115cd971989b/1c22c57/src/migration.rs /home/hugo/.cargo/git/checkouts/user_permission-59d9115cd971989b/1c22c57/src/permissions.rs /home/hugo/.cargo/git/checkouts/user_permission-59d9115cd971989b/1c22c57/src/service.rs /home/hugo/.cargo/git/checkouts/user_permission-59d9115cd971989b/1c22c57/src/storage.rs
+
+/home/hugo/.cargo/git/checkouts/user_permission-59d9115cd971989b/1c22c57/src/lib.rs:
+/home/hugo/.cargo/git/checkouts/user_permission-59d9115cd971989b/1c22c57/src/http_presenter.rs:
+/home/hugo/.cargo/git/checkouts/user_permission-59d9115cd971989b/1c22c57/src/migration.rs:
+/home/hugo/.cargo/git/checkouts/user_permission-59d9115cd971989b/1c22c57/src/permissions.rs:
+/home/hugo/.cargo/git/checkouts/user_permission-59d9115cd971989b/1c22c57/src/service.rs:
+/home/hugo/.cargo/git/checkouts/user_permission-59d9115cd971989b/1c22c57/src/storage.rs:

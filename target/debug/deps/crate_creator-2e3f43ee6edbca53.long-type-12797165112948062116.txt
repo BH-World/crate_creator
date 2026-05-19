@@ -1,0 +1,2 @@
+for<'a, 'b> fn(&'a std::string::String, &'b HttpRoute) -> Result<(), std::string::String> {generate_route}
+for<'a, 'b> fn(&'a std::string::String, &'b HttpRoute) -> Result<(), std::string::String> {generate_route}: Try
