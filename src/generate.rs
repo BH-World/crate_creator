@@ -7,3 +7,4 @@ pub mod lib_rs;
 pub mod main_rs;
 pub mod tools;
 pub mod rust_file;
+pub mod documentation;

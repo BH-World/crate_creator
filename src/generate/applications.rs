@@ -47,6 +47,65 @@ fn storage_need(use_case: &ApplicationUseCase) -> Option<&str> {
     })
 }
 
+fn is_storage_candidate(type_name: &str) -> bool {
+    !matches!(
+        type_name,
+        "String"
+            | "str"
+            | "bool"
+            | "i8"
+            | "i16"
+            | "i32"
+            | "i64"
+            | "i128"
+            | "u8"
+            | "u16"
+            | "u32"
+            | "u64"
+            | "u128"
+            | "usize"
+            | "isize"
+            | "f32"
+            | "f64"
+            | "EntityId"
+            | "UserId"
+    )
+}
+
+fn inferred_storage_need(use_case: &ApplicationUseCase) -> Option<String> {
+    if let Some(explicit) = storage_need(use_case) {
+        return Some(explicit.to_string());
+    }
+
+    let mut output_types = use_case
+        .outputs
+        .values()
+        .map(io_kind_to_string)
+        .map(|typ| base_type(&typ).to_string())
+        .filter(|typ| is_storage_candidate(typ))
+        .collect::<Vec<String>>();
+    if !output_types.is_empty() {
+        output_types.sort();
+        output_types.dedup();
+        return output_types.into_iter().next();
+    }
+
+    let mut input_types = use_case
+        .inputs
+        .values()
+        .map(io_kind_to_string)
+        .map(|typ| base_type(&typ).to_string())
+        .filter(|typ| is_storage_candidate(typ))
+        .collect::<Vec<String>>();
+    if !input_types.is_empty() {
+        input_types.sort();
+        input_types.dedup();
+        return input_types.into_iter().next();
+    }
+
+    None
+}
+
 fn format_io_entries(entries: &std::collections::HashMap<String, IOKind>) -> String {
     let mut entries = entries.iter().collect::<Vec<_>>();
     entries.sort_by(|(left, _), (right, _)| left.cmp(right));
@@ -268,6 +327,25 @@ fn render_use_case_file(
             || err == "Unknown()"
             || err.starts_with("Unknown(")
     });
+    let has_forbidden = error_variants_list
+        .iter()
+        .any(|err| err == "Forbidden" || err.starts_with("Forbidden("));
+    let has_not_found = error_variants_list
+        .iter()
+        .any(|err| err == "NotFound" || err.starts_with("NotFound("));
+
+    let needs_forbidden = permission_need(use_case).is_some();
+    let needs_not_found = permission_need(use_case)
+        .map(|(_, action)| action == "read" || action == "update")
+        .unwrap_or(false)
+        && has_id_input;
+
+    if needs_forbidden && !has_forbidden {
+        error_variants_list.insert(0, "Forbidden".to_string());
+    }
+    if needs_not_found && !has_not_found {
+        error_variants_list.insert(0, "NotFound".to_string());
+    }
     if !has_unknown {
         error_variants_list.push("Unknown(String)".to_string());
     }
@@ -306,6 +384,7 @@ fn render_use_case_file(
         format!("{}Output", use_case.name)
     };
 
+    let effective_storage_entity = inferred_storage_need(use_case);
     let mut domain_types = use_case
         .inputs
         .iter()
@@ -317,15 +396,22 @@ fn render_use_case_file(
             .iter()
             .map(|(_, typ)| base_type(&io_kind_to_string(typ)).to_string()),
     );
-    let uses_house = domain_types.iter().any(|t| t == "House") || output_type == "House";
+    let storage_entity = effective_storage_entity.as_deref().unwrap_or("()");
+    let uses_house = domain_types.iter().any(|t| t == "House")
+        || output_type == "House"
+        || storage_entity == "House";
     let uses_entity_id = has_id_input
         || (permission_need(use_case)
             .map(|(_, action)| action == "create")
             .unwrap_or(false)
-            && storage_need(use_case) == Some("House"));
+            && storage_entity == "House");
     let uses_user_id = domain_types.iter().any(|t| t == "UserId");
     let has_permission = permission_need(use_case).is_some();
-    let has_storage = storage_need(use_case).is_some();
+    let has_storage = effective_storage_entity.is_some();
+    let needs_named_entity = permission_need(use_case)
+        .map(|(_, action)| action == "update")
+        .unwrap_or(false)
+        && storage_entity == "House";
 
     let mut imports = Vec::new();
     if has_permission && uses_house {
@@ -361,12 +447,14 @@ fn render_use_case_file(
     if uses_user_id {
         imports.push("use user::UserId;".to_string());
     }
+    if needs_named_entity {
+        imports.push("use common::NamedEntity;".to_string());
+    }
 
     let trait_decl = format!(
         "pub trait __USE_CASE__UseCaseTrait: UseCase<__USE_CASE__Input, __OUTPUT_TYPE__, __USE_CASE__Error> + Send + Sync {{}}\n\nimpl<T> __USE_CASE__UseCaseTrait for T where T: UseCase<__USE_CASE__Input, __OUTPUT_TYPE__, __USE_CASE__Error> + Send + Sync {{}}"
     );
 
-    let storage_entity = storage_need(use_case).unwrap_or("()");
     let (struct_decl, impl_block, permission_check, execute_logic) = if has_storage
         && has_permission
     {
@@ -387,8 +475,14 @@ fn render_use_case_file(
         } else if action == "create" && storage_entity == "House" {
             "        let data = House::new(input.owner_id, EntityId::default(), input.name);\n        self.storage\n            .save_one(data)\n            .await\n            .map_err(__USE_CASE__Error::Unknown)"
                 .to_string()
+        } else if action == "update" && has_id_input && storage_entity == "House" {
+            "        let existing = self\n            .storage\n            .find_one(input.id)\n            .await\n            .map_err(__USE_CASE__Error::Unknown)?\n            .ok_or(__USE_CASE__Error::NotFound)?;\n\n        let updated = House::new(\n            existing.owner_id(),\n            input.id,\n            input\n                .name\n                .unwrap_or_else(|| existing.name().to_string()),\n        );\n\n        self.storage\n            .update_one(input.id, updated)\n            .await\n            .map_err(__USE_CASE__Error::Unknown)"
+                .to_string()
         } else {
-            "        Err(__USE_CASE__Error::Unknown(\"not implemented\".to_string()))".to_string()
+            format!(
+                "        Err(__USE_CASE__Error::Unknown(\"unsupported use case configuration: {}\".to_string()))",
+                use_case.name
+            )
         };
 
         let impl_block = format!(
@@ -412,7 +506,10 @@ fn render_use_case_file(
             "        let query = StorageListQuery {\n            limit: 100,\n            offset: 0,\n            predicates: vec![StoragePredicate {\n                field: \"owner_id\".to_string(),\n                operator: StoragePredicateOperator::Eq,\n                value: user.to_string(),\n            }],\n        };\n\n        let houses = self\n            .storage\n            .list(query)\n            .await\n            .map_err(__USE_CASE__Error::Unknown)?;\n\n        Ok(__USE_CASE__Output { houses })"
                 .to_string()
         } else {
-            "        Err(__USE_CASE__Error::Unknown(\"not implemented\".to_string()))".to_string()
+            format!(
+                "        Err(__USE_CASE__Error::Unknown(\"unsupported use case configuration: {}\".to_string()))",
+                use_case.name
+            )
         };
 
         let impl_block = format!(
@@ -436,7 +533,10 @@ fn render_use_case_file(
             "pub struct __USE_CASE__UseCase;".to_string(),
             impl_block,
             String::new(),
-            "        Err(__USE_CASE__Error::Unknown(\"not implemented\".to_string()))".to_string(),
+            format!(
+                "        Err(__USE_CASE__Error::Unknown(\"unsupported use case configuration: {}\".to_string()))",
+                use_case.name
+            ),
         )
     };
 

@@ -6,9 +6,7 @@ use crate::{
         rust_file::{RustPresenterFileContent, RustRouteFileContent},
         tools::{create_file, create_folder, render_module_exports},
     },
-    parse::adapters::{
-        AdapterType, CrateAdapter, HttpAdapterConfig, HttpMethod, HttpRoute, HttpRouteNeed,
-    },
+    parse::adapters::{AdapterType, CrateAdapter, HttpAdapterConfig, HttpRoute, HttpRouteNeed},
 };
 
 fn adapter_file_path(path: &str) -> String {
@@ -46,7 +44,6 @@ fn find_params(route: &HttpRoute) -> HashMap<String, String> {
 }
 
 fn generate_route(
-    _name: &str,
     path: &str,
     route: &HttpRoute,
     generated_routes: &mut Vec<String>,
@@ -82,7 +79,13 @@ fn get_http_presenter_code_config(name: &str, config: &HttpAdapterConfig) -> Res
     rust_file_content
         .headers
         .push_str("use common::HttpPresenter;\n");
+    rust_file_content
+        .headers
+        .push_str("use common::{HttpResult, UseCase};\n");
     rust_file_content.headers.push_str("use std::sync::Arc;\n");
+    rust_file_content
+        .headers
+        .push_str("use axum::{extract::{Path, State}, Json};\n");
     rust_file_content.struct_name = format!("{}HttpPresenter", name.to_title_case());
     for route in &config.routes {
         for need in &route.needs {
@@ -95,7 +98,7 @@ fn get_http_presenter_code_config(name: &str, config: &HttpAdapterConfig) -> Res
                     .templates
                     .insert(use_case_trait_name.clone(), use_case_trait_type);
                 rust_file_content.headers.push_str(&format!(
-                    "use crate::applications::{};\n",
+                    "use crate::applications::{}::*;\n",
                     use_case.name.to_snake_case()
                 ));
                 rust_file_content
@@ -123,17 +126,17 @@ fn get_http_presenter_code_config(name: &str, config: &HttpAdapterConfig) -> Res
     Ok(rust_file_content)
 }
 
-fn generate_http_adapter(name: &str, path: &str, _config: &HttpAdapterConfig) -> Result<(), String> {
+fn generate_http_adapter(name: &str, path: &str, config: &HttpAdapterConfig) -> Result<(), String> {
     create_folder(&http_folder_path(path))?;
-    let struct_name = format!("{}HttpPresenter", name.to_title_case());
-    let http_rs_content = render_module_exports(&vec!["presenter".to_string()]);
-    let presenter_content = format!(
-        "use axum::Router;\nuse common::HttpPresenter;\nuse std::sync::Arc;\n\npub struct {};\n\nimpl {} {{\n    pub fn new() -> Self {{\n        Self\n    }}\n}}\n\nimpl HttpPresenter for {} {{\n    fn router(self: Arc<Self>) -> Router {{\n        Router::new().with_state(self)\n    }}\n}}\n",
-        struct_name, struct_name, struct_name
-    );
+    let presenter_config = get_http_presenter_code_config(name, config)?;
+    let mut generated_modules = vec!["presenter".to_string()];
 
-    create_file(&http_file_path(path), &http_rs_content)?;
-    create_file(&http_presenter_file_path(path), &presenter_content)
+    for route in &config.routes {
+        generate_route(path, route, &mut generated_modules, &presenter_config)?;
+    }
+
+    create_file(&http_file_path(path), &render_module_exports(&generated_modules))?;
+    create_file(&http_presenter_file_path(path), &presenter_config.to_string())
 }
 
 fn generate_adapter(

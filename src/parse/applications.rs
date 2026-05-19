@@ -246,10 +246,19 @@ fn parse_use_case(name: &str, uc_json: &serde_json::Value) -> Result<Application
         Some(v) => parse_io(v, "output", name)?,
         None => HashMap::new(),
     };
-    let needs = match uc_json.get("needs") {
+    let mut needs = match uc_json.get("needs") {
         Some(v) => parse_needs(v, name)?,
         None => vec![],
     };
+    // Backward compatibility: allow top-level `storage` on a use case.
+    if let Some(storage_value) = uc_json.get("storage") {
+        let has_storage_need = needs
+            .iter()
+            .any(|need| matches!(need, ApplicationNeeds::Storage(_)));
+        if !has_storage_need {
+            needs.push(parse_storage(storage_value, name)?);
+        }
+    }
     let errors = match uc_json.get("errors") {
         Some(v) => parse_errors(v, name)?,
         None => vec![],

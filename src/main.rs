@@ -10,6 +10,7 @@ use crate::{
         adapters::generate_adapters,
         applications::generate_applications,
         cargo_toml::generate_cargo_toml,
+        documentation::generate_documentation,
         domains::generate_domains,
         infrastructures::generate_infrastructures,
         lib_rs::generate_lib_rs,
@@ -43,10 +44,19 @@ fn get_conf() -> Result<Config, String> {
             } else {
                 return Err("No file specified".to_string());
             }
+        } else if args[i] == "-o" || args[i] == "--output" {
+            if i + 1 < args.len() {
+                conf.output = args[i + 1].clone();
+                i += 1;
+            } else {
+                return Err("No output path specified".to_string());
+            }
         } else if i > 0
             && !args[i].starts_with('-')
             && args[i - 1] != "-f"
             && args[i - 1] != "--file"
+            && args[i - 1] != "-o"
+            && args[i - 1] != "--output"
         {
             conf.output = args[i].clone();
         }
@@ -82,6 +92,7 @@ fn gen_code(graph: CrateGraph) -> Result<(), String> {
     generate_adapters(&name, &path, adapters)?;
     generate_applications(&path, applications, &created_domains)?;
     generate_lib_rs(&path)?;
+    generate_documentation(&name, &path)?;
     Ok(())
 }
 
