@@ -13,6 +13,7 @@ use crate::{
         domains::generate_domains,
         infrastructures::generate_infrastructures,
         lib_rs::generate_lib_rs,
+        main_rs::generate_main_rs,
     },
     parse::CrateGraph,
 };
@@ -54,12 +55,22 @@ fn read_json(file: &str) -> Result<serde_json::Value, String> {
 }
 
 fn gen_code(graph: CrateGraph) -> Result<(), String> {
-    generate_cargo_toml(&graph.name, &graph.path)?;
-    let created_domains = generate_domains(&graph.name, &graph.path, graph.domains)?;
-    generate_infrastructures(&graph.name, &graph.path, graph.infrastructures, &created_domains)?;
-    generate_adapters(&graph.name, &graph.path, graph.adapters)?;
-    generate_applications(&graph.path, graph.applications, &created_domains)?;
-    generate_lib_rs(&graph.path)?;
+    let CrateGraph {
+        name,
+        path,
+        adapters,
+        domains,
+        applications,
+        infrastructures,
+    } = graph;
+
+    generate_cargo_toml(&name, &path)?;
+    generate_main_rs(&name, &path, &adapters, &infrastructures)?;
+    let created_domains = generate_domains(&name, &path, domains)?;
+    generate_infrastructures(&name, &path, infrastructures, &created_domains)?;
+    generate_adapters(&name, &path, adapters)?;
+    generate_applications(&path, applications, &created_domains)?;
+    generate_lib_rs(&path)?;
     Ok(())
 }
 
