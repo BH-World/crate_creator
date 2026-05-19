@@ -1,5 +1,0 @@
-/home/hugo/Perso/hb-world/workspace/helio-workspace/tools/crate_creator/target/debug/deps/stable_deref_trait-1af384f45a12b270.d: /home/hugo/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/stable_deref_trait-1.2.1/src/lib.rs
-
-/home/hugo/Perso/hb-world/workspace/helio-workspace/tools/crate_creator/target/debug/deps/libstable_deref_trait-1af384f45a12b270.rmeta: /home/hugo/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/stable_deref_trait-1.2.1/src/lib.rs
-
-/home/hugo/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/stable_deref_trait-1.2.1/src/lib.rs:
