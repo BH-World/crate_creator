@@ -156,9 +156,9 @@ fn parse_errors(value: &serde_json::Value, uc: &str) -> Result<Vec<String>, Stri
         serde_json::Value::Array(arr) => {
             let mut errors = Vec::new();
             for item in arr {
-                let err = item
-                    .as_str()
-                    .ok_or_else(|| format!("The errors field for '{}' should contain strings", uc))?;
+                let err = item.as_str().ok_or_else(|| {
+                    format!("The errors field for '{}' should contain strings", uc)
+                })?;
                 errors.push(err.to_string());
             }
             Ok(errors)
@@ -213,10 +213,7 @@ fn generate_templates(name: &str, needs: &[ApplicationNeeds]) -> HashMap<String,
     for need in needs {
         match need {
             ApplicationNeeds::Storage(_entity_name) => {
-                templates.insert(
-                    format!("{}Storage", name),
-                    format!("{}StorageTrait", name),
-                );
+                templates.insert(format!("{}Storage", name), format!("{}StorageTrait", name));
             }
             ApplicationNeeds::Permission(_) => {
                 templates.insert(

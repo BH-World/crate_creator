@@ -39,3 +39,26 @@ pub fn render_module_exports(modules: &[String]) -> String {
             .join("\n")
     )
 }
+
+pub fn format_crate(crate_path: &str) -> Result<(), String> {
+    use std::process::Command;
+
+    println!("Formatting generated crate with cargo fmt...");
+    
+    let cargo_toml = format!("{}/Cargo.toml", crate_path);
+    
+    let output = Command::new("cargo")
+        .arg("fmt")
+        .arg("--manifest-path")
+        .arg(&cargo_toml)
+        .output()
+        .map_err(|e| format!("Failed to run cargo fmt: {}", e))?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(format!("cargo fmt failed: {}", stderr));
+    }
+
+    println!("Formatting completed successfully");
+    Ok(())
+}

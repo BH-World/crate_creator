@@ -435,7 +435,7 @@ fn render_entity_storage_file(entity: &PsqlEntity, domain_entity: &CreatedDomain
 
     let template = r#"#![allow(unused_imports)]
 use crate::domains::__ENTITY__;
-use common::{SQLConnector, Storage, StorageListQuery, StoragePredicateOperator};
+use common::{EntityId, SQLConnector, Storage, StorageListQuery, StoragePredicateOperator};
 __TYPE_IMPORT__
 __TRAIT_IMPORT__use sqlx::FromRow;
 
@@ -485,9 +485,9 @@ __SAVE_ONE_BODY__
         Ok(saved)
     }
 
-    async fn find_one(&self, id: u32) -> Result<Option<__ENTITY__>, String> {
+    async fn find_one(&self, id: EntityId) -> Result<Option<__ENTITY__>, String> {
         let row = sqlx::query_as::<_, __ROW_STRUCT__>("__QUERY_SELECT_BY_ID__")
-            .bind(i64::from(id))
+            .bind(id)
             .fetch_optional(self.db.pool())
             .await
             .map_err(|e| e.to_string())?;
@@ -495,14 +495,13 @@ __SAVE_ONE_BODY__
         row.map(__ROW_MAPPER__).transpose()
     }
 
-    async fn find_many(&self, ids: Vec<u32>) -> Result<Vec<__ENTITY__>, String> {
+    async fn find_many(&self, ids: Vec<EntityId>) -> Result<Vec<__ENTITY__>, String> {
         if ids.is_empty() {
             return Ok(vec![]);
         }
 
-        let db_ids = ids.into_iter().map(i64::from).collect::<Vec<i64>>();
         let rows = sqlx::query_as::<_, __ROW_STRUCT__>("__QUERY_SELECT_MANY__")
-            .bind(&db_ids)
+            .bind(&ids)
             .fetch_all(self.db.pool())
             .await
             .map_err(|e| e.to_string())?;
@@ -537,8 +536,8 @@ __SAVE_ONE_BODY__
             sql_query = sql_query.bind(&predicate.value);
         }
         sql_query = sql_query
-            .bind(query.limit as i64)
-            .bind(query.offset as i64);
+            .bind(query.limit)
+            .bind(query.offset);
 
         let rows = sql_query
             .fetch_all(self.db.pool())
@@ -548,13 +547,13 @@ __SAVE_ONE_BODY__
         rows.into_iter().map(__ROW_MAPPER__).collect()
     }
 
-    async fn update_one(&self, id: u32, data: __ENTITY__) -> Result<__ENTITY__, String> {
+    async fn update_one(&self, id: EntityId, data: __ENTITY__) -> Result<__ENTITY__, String> {
 __UPDATE_ONE_BODY__
     }
 
-    async fn delete(&self, id: u32) -> Result<__ENTITY__, String> {
+    async fn delete(&self, id: EntityId) -> Result<__ENTITY__, String> {
         let row = sqlx::query_as::<_, __ROW_STRUCT__>("__QUERY_DELETE_BY_ID__")
-            .bind(i64::from(id))
+            .bind(id)
             .fetch_optional(self.db.pool())
             .await
             .map_err(|e| e.to_string())?;
@@ -565,11 +564,12 @@ __UPDATE_ONE_BODY__
         }
     }
 
-    async fn delete_many(&self, ids: Vec<u32>) -> Result<Vec<__ENTITY__>, String> {
-        let mut deleted = Vec::with_capacity(ids.len());
-        for id in ids {
-            deleted.push(self.delete(id).await?);
-        }
+    async fn delete_many(&self, ids: Vec<EntityId>) -> Result<Vec<__ENTITY__>, String> {
+        let row = sqlx::query_as::<_, __ROW_STRUCT__>("__QUERY_DELETE_BY_ID__")
+            .bind(ids)
+            .fetch_all(self.db.pool())
+            .await
+            .map_err(|e| e.to_string())?;
         Ok(deleted)
     }
 }

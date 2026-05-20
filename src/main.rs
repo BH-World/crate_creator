@@ -15,6 +15,7 @@ use crate::{
         infrastructures::generate_infrastructures,
         lib_rs::generate_lib_rs,
         main_rs::generate_main_rs,
+        tools::format_crate,
     },
     parse::CrateGraph,
 };
@@ -93,6 +94,7 @@ fn gen_code(graph: CrateGraph) -> Result<(), String> {
     generate_applications(&path, applications, &created_domains)?;
     generate_lib_rs(&path)?;
     generate_documentation(&name, &path)?;
+    format_crate(&path)?;
     Ok(())
 }
 
