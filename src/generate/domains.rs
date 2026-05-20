@@ -75,11 +75,35 @@ fn get_entity_content(entity: &DomainEntity, created_domains: &mut CreatedDomain
         if banned_fields.contains(&field.as_str()) {
             continue;
         }
+        let return_type = if value == "String" {
+            "&str".to_string()
+        } else if value.starts_with("Option<") && value.ends_with('>') {
+            let inner = &value[7..value.len() - 1];
+            if inner == "String" {
+                "Option<&str>".to_string()
+            } else {
+                value.clone()
+            }
+        } else {
+            value.clone()
+        };
+        let return_expr = if value == "String" {
+            format!("&self.{}", field)
+        } else if value.starts_with("Option<") && value.ends_with('>') {
+            let inner = &value[7..value.len() - 1];
+            if inner == "String" {
+                format!("self.{}.as_deref()", field)
+            } else {
+                format!("self.{}", field)
+            }
+        } else {
+            format!("self.{}", field)
+        };
         methods.push_str(&format!(
             "pub fn {}(&self) -> {} {{
-        self.{}
+        {}
     }}",
-            field, value, field
+            field, return_type, return_expr
         ));
     }
 

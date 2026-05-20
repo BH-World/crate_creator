@@ -1,0 +1,420 @@
+{
+    "name": "jrpg_commerce",
+    "adapters": {
+        "http": {
+            "routes": {
+                "GET": [
+                    {
+                        "path": "/shops",
+                        "name": "list_shops",
+                        "use_case": {
+                            "name": "ListShops",
+                            "error_mapping": {
+                                "Unknown": "INTERNAL_SERVER_ERROR"
+                            }
+                        }
+                    },
+                    {
+                        "path": "/shops/{shop_id:EntityId}/offers",
+                        "name": "list_shop_offers",
+                        "use_case": {
+                            "name": "ListShopOffers",
+                            "params": [
+                                "shop_id"
+                            ],
+                            "error_mapping": {
+                                "NotFound": "NOT_FOUND",
+                                "Unknown": "INTERNAL_SERVER_ERROR"
+                            }
+                        }
+                    },
+                    {
+                        "path": "/inns",
+                        "name": "list_inns",
+                        "use_case": {
+                            "name": "ListInns",
+                            "error_mapping": {
+                                "Unknown": "INTERNAL_SERVER_ERROR"
+                            }
+                        }
+                    },
+                    {
+                        "path": "/auction-house/listings",
+                        "name": "list_auction_listings",
+                        "use_case": {
+                            "name": "ListAuctionListings",
+                            "error_mapping": {
+                                "Unknown": "INTERNAL_SERVER_ERROR"
+                            }
+                        }
+                    }
+                ],
+                "POST": [
+                    {
+                        "path": "/shops/{shop_id:EntityId}/buy/{offer_id:EntityId}/{quantity:u32}",
+                        "name": "buy_from_shop",
+                        "use_case": {
+                            "name": "BuyFromShop",
+                            "params": [
+                                "shop_id",
+                                "offer_id",
+                                "quantity"
+                            ],
+                            "error_mapping": {
+                                "NotFound": "NOT_FOUND",
+                                "Forbidden": "FORBIDDEN",
+                                "Unknown": "INTERNAL_SERVER_ERROR"
+                            }
+                        },
+                        "auth": "jwt"
+                    },
+                    {
+                        "path": "/shops/{shop_id:EntityId}/sell/{item_id:EntityId}/{quantity:u32}",
+                        "name": "sell_to_shop",
+                        "use_case": {
+                            "name": "SellToShop",
+                            "params": [
+                                "shop_id",
+                                "item_id",
+                                "quantity"
+                            ],
+                            "error_mapping": {
+                                "Forbidden": "FORBIDDEN",
+                                "Unknown": "INTERNAL_SERVER_ERROR"
+                            }
+                        },
+                        "auth": "jwt"
+                    },
+                    {
+                        "path": "/inns/{inn_id:EntityId}/check-in/{nights:u32}",
+                        "name": "check_in_inn",
+                        "use_case": {
+                            "name": "CheckInInn",
+                            "params": [
+                                "inn_id",
+                                "nights"
+                            ],
+                            "error_mapping": {
+                                "NotFound": "NOT_FOUND",
+                                "Forbidden": "FORBIDDEN",
+                                "Unknown": "INTERNAL_SERVER_ERROR"
+                            }
+                        },
+                        "auth": "jwt"
+                    },
+                    {
+                        "path": "/auction-house/listings/{item_id:EntityId}/{starting_price:u64}",
+                        "name": "place_auction_listing",
+                        "use_case": {
+                            "name": "PlaceAuctionListing",
+                            "params": [
+                                "item_id",
+                                "starting_price"
+                            ],
+                            "error_mapping": {
+                                "Forbidden": "FORBIDDEN",
+                                "Unknown": "INTERNAL_SERVER_ERROR"
+                            }
+                        },
+                        "auth": "jwt"
+                    },
+                    {
+                        "path": "/auction-house/buy/{listing_id:EntityId}",
+                        "name": "buy_auction_listing",
+                        "use_case": {
+                            "name": "BuyAuctionListing",
+                            "params": [
+                                "listing_id"
+                            ],
+                            "error_mapping": {
+                                "NotFound": "NOT_FOUND",
+                                "Forbidden": "FORBIDDEN",
+                                "Unknown": "INTERNAL_SERVER_ERROR"
+                            }
+                        },
+                        "auth": "jwt"
+                    }
+                ]
+            }
+        }
+    },
+    "domains": {
+        "entities": {
+            "Shop": {
+                "id": "EntityId",
+                "name": "String",
+                "zone": "String",
+                "markup_rate": "f32",
+                "open": "bool"
+            },
+            "ShopOffer": {
+                "id": "EntityId",
+                "shop_id": "EntityId",
+                "item_id": "EntityId",
+                "price": "u64",
+                "stock": "u32"
+            },
+            "Inn": {
+                "id": "EntityId",
+                "name": "String",
+                "town": "String",
+                "room_price": "u64",
+                "has_service": "bool"
+            },
+            "AuctionListing": {
+                "id": "EntityId",
+                "item_id": "EntityId",
+                "seller_id": "UserId",
+                "starting_price": "u64",
+                "current_price": "u64",
+                "status": "String"
+            },
+            "Transaction": {
+                "id": "EntityId",
+                "buyer_id": "UserId",
+                "seller_id": "UserId",
+                "item_id": "EntityId",
+                "quantity": "u32",
+                "total_price": "u64"
+            },
+            "InnStay": {
+                "id": "EntityId",
+                "inn_id": "EntityId",
+                "user_id": "UserId",
+                "nights": "u32",
+                "restored_hp": "u32"
+            }
+        },
+        "permissions": {
+            "targets": [
+                "shop",
+                "inn",
+                "auction"
+            ],
+            "actions": [
+                "read",
+                "create",
+                "update",
+                "delete"
+            ]
+        }
+    },
+    "applications": {
+        "use_cases": {
+            "ListShops": {
+                "output": {
+                    "shops": [
+                        "Shop"
+                    ]
+                },
+                "errors": [
+                    "Unknown"
+                ],
+                "needs": {
+                    "storage": "Shop"
+                }
+            },
+            "ListShopOffers": {
+                "input": {
+                    "shop_id": "EntityId"
+                },
+                "output": {
+                    "offers": [
+                        "ShopOffer"
+                    ]
+                },
+                "errors": [
+                    "NotFound"
+                ],
+                "needs": {
+                    "storage": "ShopOffer"
+                }
+            },
+            "ListInns": {
+                "output": {
+                    "inns": [
+                        "Inn"
+                    ]
+                },
+                "errors": [
+                    "Unknown"
+                ],
+                "needs": {
+                    "storage": "Inn"
+                }
+            },
+            "ListAuctionListings": {
+                "output": {
+                    "listings": [
+                        "AuctionListing"
+                    ]
+                },
+                "errors": [
+                    "Unknown"
+                ],
+                "needs": {
+                    "storage": "AuctionListing"
+                }
+            },
+            "BuyFromShop": {
+                "input": {
+                    "shop_id": "EntityId",
+                    "offer_id": "EntityId",
+                    "quantity": "u32"
+                },
+                "output": "Transaction",
+                "errors": [
+                    "NotFound",
+                    "Forbidden"
+                ],
+                "needs": {
+                    "permission": {
+                        "target": "shop",
+                        "action": "update"
+                    },
+                    "storage": "Transaction"
+                }
+            },
+            "SellToShop": {
+                "input": {
+                    "shop_id": "EntityId",
+                    "item_id": "EntityId",
+                    "quantity": "u32"
+                },
+                "output": "Transaction",
+                "errors": [
+                    "Forbidden"
+                ],
+                "needs": {
+                    "permission": {
+                        "target": "shop",
+                        "action": "create"
+                    },
+                    "storage": "Transaction"
+                }
+            },
+            "CheckInInn": {
+                "input": {
+                    "inn_id": "EntityId",
+                    "nights": "u32"
+                },
+                "output": "InnStay",
+                "errors": [
+                    "NotFound",
+                    "Forbidden"
+                ],
+                "needs": {
+                    "permission": {
+                        "target": "inn",
+                        "action": "create"
+                    },
+                    "storage": "InnStay"
+                }
+            },
+            "PlaceAuctionListing": {
+                "input": {
+                    "item_id": "EntityId",
+                    "starting_price": "u64"
+                },
+                "output": "AuctionListing",
+                "errors": [
+                    "Forbidden"
+                ],
+                "needs": {
+                    "permission": {
+                        "target": "auction",
+                        "action": "create"
+                    },
+                    "storage": "AuctionListing"
+                }
+            },
+            "BuyAuctionListing": {
+                "input": {
+                    "listing_id": "EntityId"
+                },
+                "output": "Transaction",
+                "errors": [
+                    "NotFound",
+                    "Forbidden"
+                ],
+                "needs": {
+                    "permission": {
+                        "target": "auction",
+                        "action": "update"
+                    },
+                    "storage": "Transaction"
+                }
+            }
+        }
+    },
+    "infrastructures": {
+        "storage": {
+            "psql": {
+                "entities": [
+                    {
+                        "name": "Shop",
+                        "fields": {
+                            "id": "Primary",
+                            "name": "String",
+                            "zone": "String",
+                            "markup_rate": "f32",
+                            "open": "bool"
+                        }
+                    },
+                    {
+                        "name": "ShopOffer",
+                        "fields": {
+                            "id": "Primary",
+                            "shop_id": "EntityId",
+                            "item_id": "EntityId",
+                            "price": "u64",
+                            "stock": "u32"
+                        }
+                    },
+                    {
+                        "name": "Inn",
+                        "fields": {
+                            "id": "Primary",
+                            "name": "String",
+                            "town": "String",
+                            "room_price": "u64",
+                            "has_service": "bool"
+                        }
+                    },
+                    {
+                        "name": "AuctionListing",
+                        "fields": {
+                            "id": "Primary",
+                            "item_id": "EntityId",
+                            "seller_id": "UserId",
+                            "starting_price": "u64",
+                            "current_price": "u64",
+                            "status": "String"
+                        }
+                    },
+                    {
+                        "name": "Transaction",
+                        "fields": {
+                            "id": "Primary",
+                            "buyer_id": "UserId",
+                            "seller_id": "UserId",
+                            "item_id": "EntityId",
+                            "quantity": "u32",
+                            "total_price": "u64"
+                        }
+                    },
+                    {
+                        "name": "InnStay",
+                        "fields": {
+                            "id": "Primary",
+                            "inn_id": "EntityId",
+                            "user_id": "UserId",
+                            "nights": "u32",
+                            "restored_hp": "u32"
+                        }
+                    }
+                ]
+            }
+        }
+    }
+}

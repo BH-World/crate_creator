@@ -250,7 +250,7 @@ fn get_http_presenter_code_config(name: &str, config: &HttpAdapterConfig) -> Res
     rust_file_content.headers.push_str("use axum::{extract::State, Json};\n");
     rust_file_content.presenter_headers.push_str("use common::HttpPresenter;\n");
     rust_file_content.presenter_headers.push_str("use std::sync::Arc;\n");
-    rust_file_content.struct_name = format!("{}HttpPresenter", name.to_title_case());
+    rust_file_content.struct_name = format!("{}HttpPresenter", name.to_title_case().replace(' ', ""));
 
     for route in &config.routes {
         for need in &route.needs {

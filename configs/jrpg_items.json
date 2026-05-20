@@ -1,0 +1,220 @@
+{
+    "name": "jrpg_items",
+    "adapters": {
+        "http": {
+            "routes": {
+                "GET": [
+                    {
+                        "path": "/",
+                        "name": "list_items",
+                        "use_case": {
+                            "name": "ListItems",
+                            "error_mapping": {
+                                "Unknown": "INTERNAL_SERVER_ERROR"
+                            }
+                        }
+                    },
+                    {
+                        "path": "/{id:EntityId}",
+                        "name": "get_item",
+                        "use_case": {
+                            "name": "GetItem",
+                            "params": [
+                                "id"
+                            ],
+                            "error_mapping": {
+                                "NotFound": "NOT_FOUND",
+                                "Unknown": "INTERNAL_SERVER_ERROR"
+                            }
+                        }
+                    },
+                    {
+                        "path": "/search/{query:String}",
+                        "name": "search_items",
+                        "use_case": {
+                            "name": "SearchItems",
+                            "params": [
+                                "query"
+                            ],
+                            "error_mapping": {
+                                "Unknown": "INTERNAL_SERVER_ERROR"
+                            }
+                        }
+                    },
+                    {
+                        "path": "/loot-tables",
+                        "name": "list_loot_tables",
+                        "use_case": {
+                            "name": "ListLootTables",
+                            "error_mapping": {
+                                "Unknown": "INTERNAL_SERVER_ERROR"
+                            }
+                        }
+                    },
+                    {
+                        "path": "/recipes/{id:EntityId}",
+                        "name": "get_recipe",
+                        "use_case": {
+                            "name": "GetRecipe",
+                            "params": [
+                                "id"
+                            ],
+                            "error_mapping": {
+                                "NotFound": "NOT_FOUND",
+                                "Unknown": "INTERNAL_SERVER_ERROR"
+                            }
+                        }
+                    }
+                ]
+            }
+        }
+    },
+    "domains": {
+        "entities": {
+            "Item": {
+                "id": "EntityId",
+                "name": "String",
+                "category": "String",
+                "rarity": "String",
+                "stackable": "bool",
+                "max_stack": "u32",
+                "sell_price": "u64"
+            },
+            "LootTable": {
+                "id": "EntityId",
+                "name": "String",
+                "source": "String",
+                "description": "String"
+            },
+            "Recipe": {
+                "id": "EntityId",
+                "name": "String",
+                "output_item_id": "EntityId",
+                "output_quantity": "u32",
+                "station": "String"
+            }
+        },
+        "permissions": {
+            "targets": [
+                "items",
+                "recipes",
+                "loot_tables"
+            ],
+            "actions": [
+                "read",
+                "create",
+                "update",
+                "delete"
+            ]
+        }
+    },
+    "applications": {
+        "use_cases": {
+            "ListItems": {
+                "output": {
+                    "items": [
+                        "Item"
+                    ]
+                },
+                "errors": [
+                    "Unknown"
+                ],
+                "needs": {
+                    "storage": "Item"
+                }
+            },
+            "GetItem": {
+                "input": {
+                    "id": "EntityId"
+                },
+                "output": "Item",
+                "errors": [
+                    "NotFound"
+                ],
+                "needs": {
+                    "storage": "Item"
+                }
+            },
+            "SearchItems": {
+                "input": {
+                    "query": "String"
+                },
+                "output": {
+                    "items": [
+                        "Item"
+                    ]
+                },
+                "errors": [
+                    "Unknown"
+                ],
+                "needs": {
+                    "storage": "Item"
+                }
+            },
+            "ListLootTables": {
+                "output": {
+                    "loot_tables": [
+                        "LootTable"
+                    ]
+                },
+                "errors": [
+                    "Unknown"
+                ],
+                "needs": {
+                    "storage": "LootTable"
+                }
+            },
+            "GetRecipe": {
+                "input": {
+                    "id": "EntityId"
+                },
+                "output": "Recipe",
+                "errors": [
+                    "NotFound"
+                ],
+                "needs": {
+                    "storage": "Recipe"
+                }
+            }
+        }
+    },
+    "infrastructures": {
+        "storage": {
+            "psql": {
+                "entities": [
+                    {
+                        "name": "Item",
+                        "fields": {
+                            "id": "Primary",
+                            "name": "String",
+                            "category": "String",
+                            "rarity": "String",
+                            "stackable": "bool",
+                            "max_stack": "i64",
+                            "sell_price": "u64"
+                        }
+                    },
+                    {
+                        "name": "LootTable",
+                        "fields": {
+                            "id": "Primary",
+                            "name": "String",
+                            "source": "String",
+                            "description": "String"
+                        }
+                    },
+                    {
+                        "name": "Recipe",
+                        "fields": {
+                            "id": "Primary",
+                            "name": "String",
+                            "output_item_id": "EntityId",
+                            "output_quantity": "i64",
+                            "station": "String"
+                        }
+                    }
+                ]
+            }
+        }
+    }
+}

@@ -106,7 +106,7 @@ fn find_use_case<'a>(applications: &'a [CrateApplication], name: &str) -> Option
 }
 
 fn presenter_struct_name(crate_name: &str) -> String {
-    format!("{}HttpPresenter", crate_name.to_title_case())
+    format!("{}HttpPresenter", crate_name.to_title_case().replace(' ', ""))
 }
 
 fn psql_storage_struct_name(entity_name: &str) -> String {

@@ -42,7 +42,12 @@ fn db_migrations_entity_folder_path(path: &str, entity: &str) -> String {
 }
 
 fn db_migration_sql_file_path(path: &str, entity: &str, index: usize) -> String {
-    format!("{}/db/migrations/{:04}_create_{}.sql", path, index, entity.to_snake_case())
+    format!(
+        "{}/db/migrations/{:04}_create_{}.sql",
+        path,
+        index,
+        entity.to_snake_case()
+    )
 }
 
 fn db_migration_include_path(entity: &str, index: usize) -> String {
@@ -131,15 +136,20 @@ fn table_name_for_entity(entity_name: &str) -> String {
 }
 
 fn rust_type_from_storage_type(storage_type: &str) -> String {
+    if storage_type.starts_with("Option<") && storage_type.ends_with('>') {
+        let inner = &storage_type[7..storage_type.len() - 1];
+        return format!("Option<{}>", rust_type_from_storage_type(inner));
+    }
+
     match storage_type {
         "Primary" => "i32".to_string(),
         "EntityId" => "i64".to_string(),
         "UserId" => "i64".to_string(),
         "String" => "String".to_string(),
         "i32" => "i32".to_string(),
-        "u32" => "u32".to_string(),
+        "u32" => "i32".to_string(),
         "i64" => "i64".to_string(),
-        "u64" => "u64".to_string(),
+        "u64" => "i64".to_string(),
         "bool" => "bool".to_string(),
         "f32" => "f32".to_string(),
         "f64" => "f64".to_string(),
@@ -152,6 +162,50 @@ fn field_value_access_expression(field_name: &str) -> String {
         "id" => "data.id()".to_string(),
         "name" => "data.name()".to_string(),
         _ => format!("data.{}()", field_name),
+    }
+}
+
+fn field_bind_expression(field_name: &str, domain_type: &str, storage_type: &str) -> String {
+    let access = field_value_access_expression(field_name);
+
+    if storage_type.starts_with("Option<") && storage_type.ends_with('>') {
+        return access;
+    }
+
+    match storage_type {
+        "u64" | "i64" => match domain_type {
+            "u64" => format!("({}) as i64", access),
+            "u32" | "i32" => format!("i64::from({})", access),
+            _ => access,
+        },
+        "u32" | "i32" => match domain_type {
+            "u64" => format!("({}) as i32", access),
+            "u32" => format!("({}) as i32", access),
+            _ => access,
+        },
+        _ => access,
+    }
+}
+
+fn field_row_to_domain_expression(field_name: &str, field_type: &str) -> String {
+    if field_type.starts_with("Option<") && field_type.ends_with('>') {
+        let inner = &field_type[7..field_type.len() - 1];
+        return match inner {
+            "u64" => format!("row.{field}.map(|value| value as u64)", field = field_name),
+            "u32" => format!("row.{field}.map(|value| value as u32)", field = field_name),
+            _ => format!("row.{}", field_name),
+        };
+    }
+
+    match field_type {
+        "String" => format!("row.{}", field_name),
+        "EntityId" | "UserId" => {
+            format!("row.{field} as {typ}", field = field_name, typ = field_type)
+        }
+        "u64" | "u32" | "i32" | "i64" => {
+            format!("row.{field} as {typ}", field = field_name, typ = field_type)
+        }
+        _ => format!("row.{}", field_name),
     }
 }
 
@@ -186,6 +240,11 @@ fn render_entity_storage_file(entity: &PsqlEntity, domain_entity: &CreatedDomain
         .iter()
         .map(|(field_name, field_type)| (field_name.as_str(), field_type.as_str()))
         .collect::<HashMap<&str, &str>>();
+    let domain_fields_by_name = domain_entity
+        .fields
+        .iter()
+        .map(|(field_name, field_type)| (field_name.as_str(), field_type.as_str()))
+        .collect::<HashMap<&str, &str>>();
 
     let row_fields = entity
         .fields
@@ -211,13 +270,7 @@ fn render_entity_storage_file(entity: &PsqlEntity, domain_entity: &CreatedDomain
         domain_entity
             .fields
             .iter()
-            .map(|(field_name, field_type)| {
-                if field_type == "String" {
-                    format!("row.{}", field_name)
-                } else {
-                    format!("row.{} as {}", field_name, field_type)
-                }
-            })
+            .map(|(field_name, field_type)| field_row_to_domain_expression(field_name, field_type))
             .collect::<Vec<String>>()
             .join(", ")
     };
@@ -289,9 +342,17 @@ fn render_entity_storage_file(entity: &PsqlEntity, domain_entity: &CreatedDomain
         let bind_lines = insert_fields
             .iter()
             .map(|field_name| {
+                let field_type = storage_fields_by_name
+                    .get(field_name.as_str())
+                    .copied()
+                    .unwrap_or("String");
+                let domain_type = domain_fields_by_name
+                    .get(field_name.as_str())
+                    .copied()
+                    .unwrap_or(field_type);
                 format!(
                     "            .bind({})",
-                    field_value_access_expression(field_name)
+                    field_bind_expression(field_name, domain_type, field_type)
                 )
             })
             .collect::<Vec<String>>()
@@ -310,9 +371,17 @@ fn render_entity_storage_file(entity: &PsqlEntity, domain_entity: &CreatedDomain
         let bind_lines = update_fields
             .iter()
             .map(|field_name| {
+                let field_type = storage_fields_by_name
+                    .get(field_name.as_str())
+                    .copied()
+                    .unwrap_or("String");
+                let domain_type = domain_fields_by_name
+                    .get(field_name.as_str())
+                    .copied()
+                    .unwrap_or(field_type);
                 format!(
                     "            .bind({})",
-                    field_value_access_expression(field_name)
+                    field_bind_expression(field_name, domain_type, field_type)
                 )
             })
             .collect::<Vec<String>>()
@@ -346,17 +415,15 @@ fn render_entity_storage_file(entity: &PsqlEntity, domain_entity: &CreatedDomain
     };
 
     let mut type_imports = Vec::new();
-    if domain_entity
-        .fields
-        .iter()
-        .any(|(_, field_type)| field_type == "EntityId")
+    if domain_entity.fields.iter().any(|(_, field_type)| {
+        field_type == "EntityId" || field_type.contains("EntityId")
+    })
     {
         type_imports.push("use common::EntityId;".to_string());
     }
-    if domain_entity
-        .fields
-        .iter()
-        .any(|(_, field_type)| field_type == "UserId")
+    if domain_entity.fields.iter().any(|(_, field_type)| {
+        field_type == "UserId" || field_type.contains("UserId")
+    })
     {
         type_imports.push("use user::UserId;".to_string());
     }
@@ -469,7 +536,9 @@ __SAVE_ONE_BODY__
         for predicate in &query.predicates {
             sql_query = sql_query.bind(&predicate.value);
         }
-        sql_query = sql_query.bind(query.limit).bind(query.offset);
+        sql_query = sql_query
+            .bind(query.limit as i64)
+            .bind(query.offset as i64);
 
         let rows = sql_query
             .fetch_all(self.db.pool())

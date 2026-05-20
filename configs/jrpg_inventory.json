@@ -1,0 +1,236 @@
+{
+  "name": "jrpg_inventory",
+  "adapters": {
+    "http": {
+      "routes": {
+        "GET": [
+          {
+            "path": "/{inventory_id:EntityId}",
+            "name": "get_inventory",
+            "use_case": {
+              "name": "GetInventory",
+              "params": ["inventory_id"],
+              "error_mapping": {
+                "NotFound": "NOT_FOUND",
+                "Forbidden": "FORBIDDEN",
+                "Unknown": "INTERNAL_SERVER_ERROR"
+              }
+            },
+            "auth": "jwt"
+          },
+          {
+            "path": "/{inventory_id:EntityId}/items",
+            "name": "list_inventory_items",
+            "use_case": {
+              "name": "ListInventoryItems",
+              "params": ["inventory_id"],
+              "error_mapping": {
+                "Forbidden": "FORBIDDEN",
+                "Unknown": "INTERNAL_SERVER_ERROR"
+              }
+            },
+            "auth": "jwt"
+          }
+        ],
+        "POST": [
+          {
+            "path": "/{inventory_id:EntityId}/items/{item_id:EntityId}/{quantity:u32}",
+            "name": "add_item_to_inventory",
+            "use_case": {
+              "name": "AddItemToInventory",
+              "params": ["inventory_id", "item_id", "quantity"],
+              "error_mapping": {
+                "Forbidden": "FORBIDDEN",
+                "Unknown": "INTERNAL_SERVER_ERROR"
+              }
+            },
+            "auth": "jwt"
+          }
+        ],
+        "PATCH": [
+          {
+            "path": "/{inventory_id:EntityId}/equip/{item_id:EntityId}/{slot_index:u32}",
+            "name": "equip_item",
+            "use_case": {
+              "name": "EquipItem",
+              "params": ["inventory_id", "item_id", "slot_index"],
+              "error_mapping": {
+                "NotFound": "NOT_FOUND",
+                "Forbidden": "FORBIDDEN",
+                "Unknown": "INTERNAL_SERVER_ERROR"
+              }
+            },
+            "auth": "jwt"
+          }
+        ],
+        "DELETE": [
+          {
+            "path": "/{inventory_id:EntityId}/items/{item_id:EntityId}/{quantity:u32}",
+            "name": "remove_item_from_inventory",
+            "use_case": {
+              "name": "RemoveItemFromInventory",
+              "params": ["inventory_id", "item_id", "quantity"],
+              "error_mapping": {
+                "NotFound": "NOT_FOUND",
+                "Forbidden": "FORBIDDEN",
+                "Unknown": "INTERNAL_SERVER_ERROR"
+              }
+            },
+            "auth": "jwt"
+          }
+        ]
+      }
+    }
+  },
+  "domains": {
+    "entities": {
+      "PlayerInventory": {
+        "id": "EntityId",
+        "owner_id": "UserId",
+        "gold": "u64",
+        "capacity": "u32",
+        "updated_at": "String"
+      },
+      "InventorySlot": {
+        "id": "EntityId",
+        "inventory_id": "EntityId",
+        "item_id": "EntityId",
+        "quantity": "u32",
+        "slot_index": "u32",
+        "equipped": "bool"
+      },
+      "EquipmentLoadout": {
+        "id": "EntityId",
+        "inventory_id": "EntityId",
+        "weapon_item_id": "Option<EntityId>",
+        "armor_item_id": "Option<EntityId>",
+        "accessory_item_id": "Option<EntityId>"
+      }
+    },
+    "permissions": {
+      "targets": ["inventory", "equipment"],
+      "actions": ["read", "create", "update", "delete"]
+    }
+  },
+  "applications": {
+    "use_cases": {
+      "GetInventory": {
+        "input": {
+          "inventory_id": "EntityId"
+        },
+        "output": "PlayerInventory",
+        "errors": ["NotFound", "Forbidden"],
+        "needs": {
+          "permission": {
+            "target": "inventory",
+            "action": "read"
+          },
+          "storage": "PlayerInventory"
+        }
+      },
+      "ListInventoryItems": {
+        "input": {
+          "inventory_id": "EntityId"
+        },
+        "output": {
+          "slots": ["InventorySlot"]
+        },
+        "errors": ["Forbidden"],
+        "needs": {
+          "permission": {
+            "target": "inventory",
+            "action": "read"
+          },
+          "storage": "InventorySlot"
+        }
+      },
+      "AddItemToInventory": {
+        "input": {
+          "inventory_id": "EntityId",
+          "item_id": "EntityId",
+          "quantity": "u32"
+        },
+        "output": "InventorySlot",
+        "errors": ["Forbidden"],
+        "needs": {
+          "permission": {
+            "target": "inventory",
+            "action": "update"
+          },
+          "storage": "InventorySlot"
+        }
+      },
+      "RemoveItemFromInventory": {
+        "input": {
+          "inventory_id": "EntityId",
+          "item_id": "EntityId",
+          "quantity": "u32"
+        },
+        "output": "PlayerInventory",
+        "errors": ["NotFound", "Forbidden"],
+        "needs": {
+          "permission": {
+            "target": "inventory",
+            "action": "update"
+          },
+          "storage": "PlayerInventory"
+        }
+      },
+      "EquipItem": {
+        "input": {
+          "inventory_id": "EntityId",
+          "item_id": "EntityId",
+          "slot_index": "u32"
+        },
+        "output": "EquipmentLoadout",
+        "errors": ["NotFound", "Forbidden"],
+        "needs": {
+          "permission": {
+            "target": "equipment",
+            "action": "update"
+          },
+          "storage": "EquipmentLoadout"
+        }
+      }
+    }
+  },
+  "infrastructures": {
+    "storage": {
+      "psql": {
+        "entities": [
+          {
+            "name": "PlayerInventory",
+            "fields": {
+              "id": "Primary",
+              "owner_id": "UserId",
+              "gold": "u64",
+              "capacity": "u32",
+              "updated_at": "String"
+            }
+          },
+          {
+            "name": "InventorySlot",
+            "fields": {
+              "id": "Primary",
+              "inventory_id": "EntityId",
+              "item_id": "EntityId",
+              "quantity": "u32",
+              "slot_index": "u32",
+              "equipped": "bool"
+            }
+          },
+          {
+            "name": "EquipmentLoadout",
+            "fields": {
+              "id": "Primary",
+              "inventory_id": "EntityId",
+              "weapon_item_id": "Option<EntityId>",
+              "armor_item_id": "Option<EntityId>",
+              "accessory_item_id": "Option<EntityId>"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

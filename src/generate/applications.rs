@@ -31,6 +31,76 @@ fn base_type(type_name: &str) -> &str {
     }
 }
 
+fn is_primitive_domain_type(type_name: &str) -> bool {
+    matches!(
+        type_name,
+        "String"
+            | "str"
+            | "bool"
+            | "i8"
+            | "i16"
+            | "i32"
+            | "i64"
+            | "i128"
+            | "u8"
+            | "u16"
+            | "u32"
+            | "u64"
+            | "u128"
+            | "usize"
+            | "isize"
+            | "f32"
+            | "f64"
+            | "EntityId"
+            | "UserId"
+            | "()"
+    )
+}
+
+fn collect_domain_imports(use_case: &ApplicationUseCase, storage_entity: Option<&str>) -> Vec<String> {
+    let mut imports = use_case
+        .inputs
+        .values()
+        .chain(use_case.outputs.values())
+        .map(io_kind_to_string)
+        .map(|typ| base_type(&typ).to_string())
+        .filter(|typ| !is_primitive_domain_type(typ))
+        .collect::<Vec<String>>();
+
+    if let Some(storage_entity) = storage_entity {
+        let storage_entity = storage_entity.trim();
+        if !storage_entity.is_empty() && !is_primitive_domain_type(storage_entity) {
+            imports.push(storage_entity.to_string());
+        }
+    }
+
+    imports.sort();
+    imports.dedup();
+    imports
+}
+
+fn explicit_entity_id_input_name(use_case: &ApplicationUseCase) -> Option<String> {
+    let mut candidates = use_case
+        .inputs
+        .iter()
+        .filter_map(|(name, kind)| {
+            let typ = io_kind_to_string(kind);
+            (base_type(&typ) == "EntityId").then_some(name.clone())
+        })
+        .collect::<Vec<String>>();
+
+    if candidates.is_empty() {
+        return None;
+    }
+
+    candidates.sort();
+    if candidates.iter().any(|name| name == "id") {
+        Some("id".to_string())
+    } else {
+        candidates.into_iter().next()
+    }
+}
+
 fn permission_need(use_case: &ApplicationUseCase) -> Option<(&str, &str)> {
     use_case.needs.iter().find_map(|need| match need {
         ApplicationNeeds::Permission(permission) => {
@@ -268,29 +338,12 @@ fn render_use_case_file(
     use_case: &ApplicationUseCase,
     created_domains: &CreatedDomains,
 ) -> Result<String, String> {
-    let inferred_id_input = permission_need(use_case)
-        .map(|(_, action)| matches!(action, "read" | "update" | "delete"))
-        .unwrap_or(false)
-        && !use_case.inputs.contains_key("id");
-
-    let input_fields = if use_case.inputs.is_empty() {
-        if inferred_id_input {
-            "    pub id: EntityId,".to_string()
-        } else {
-            String::new()
-        }
-    } else {
-        let mut fields = use_case
-            .inputs
-            .iter()
-            .map(|(name, typ)| format!("    pub {}: {},", name, io_kind_to_string(typ)))
-            .collect::<Vec<String>>()
-            .join("\n");
-        if inferred_id_input {
-            fields.push_str("\n    pub id: EntityId,");
-        }
-        fields
-    };
+    let input_fields = use_case
+        .inputs
+        .iter()
+        .map(|(name, typ)| format!("    pub {}: {},", name, io_kind_to_string(typ)))
+        .collect::<Vec<String>>()
+        .join("\n");
 
     let output_fields = if use_case.outputs.is_empty() {
         String::new()
@@ -303,20 +356,10 @@ fn render_use_case_file(
             .join("\n")
     };
 
-    let has_id_input = use_case.inputs.contains_key("id") || inferred_id_input;
+    let explicit_entity_id_input = explicit_entity_id_input_name(use_case);
+    let has_entity_id_input = explicit_entity_id_input.is_some();
     let mut error_variants_list = if use_case.errors.is_empty() {
-        let mut defaults = vec!["Unknown(String)".to_string()];
-        if permission_need(use_case).is_some() {
-            defaults.insert(0, "Forbidden".to_string());
-        }
-        if permission_need(use_case)
-            .map(|(_, action)| action == "read" || action == "update")
-            .unwrap_or(false)
-            && has_id_input
-        {
-            defaults.insert(0, "NotFound".to_string());
-        }
-        defaults
+        vec!["Unknown(String)".to_string()]
     } else {
         use_case.errors.clone()
     };
@@ -327,25 +370,6 @@ fn render_use_case_file(
             || err == "Unknown()"
             || err.starts_with("Unknown(")
     });
-    let has_forbidden = error_variants_list
-        .iter()
-        .any(|err| err == "Forbidden" || err.starts_with("Forbidden("));
-    let has_not_found = error_variants_list
-        .iter()
-        .any(|err| err == "NotFound" || err.starts_with("NotFound("));
-
-    let needs_forbidden = permission_need(use_case).is_some();
-    let needs_not_found = permission_need(use_case)
-        .map(|(_, action)| action == "read" || action == "update")
-        .unwrap_or(false)
-        && has_id_input;
-
-    if needs_forbidden && !has_forbidden {
-        error_variants_list.insert(0, "Forbidden".to_string());
-    }
-    if needs_not_found && !has_not_found {
-        error_variants_list.insert(0, "NotFound".to_string());
-    }
     if !has_unknown {
         error_variants_list.push("Unknown(String)".to_string());
     }
@@ -400,7 +424,7 @@ fn render_use_case_file(
     let uses_house = domain_types.iter().any(|t| t == "House")
         || output_type == "House"
         || storage_entity == "House";
-    let uses_entity_id = has_id_input
+    let uses_entity_id = has_entity_id_input
         || (permission_need(use_case)
             .map(|(_, action)| action == "create")
             .unwrap_or(false)
@@ -414,6 +438,13 @@ fn render_use_case_file(
         && storage_entity == "House";
 
     let mut imports = Vec::new();
+    let domain_imports = collect_domain_imports(use_case, effective_storage_entity.as_deref());
+    if !domain_imports.is_empty() {
+        imports.push(format!(
+            "use crate::domains::{{{}}};",
+            domain_imports.join(", ")
+        ));
+    }
     if has_permission && uses_house {
         imports.push(
             "use crate::domains::{DomainActionPermission, DomainTargetPermission, House};"
@@ -434,7 +465,9 @@ fn render_use_case_file(
     if uses_entity_id {
         common_imports.push("EntityId".to_string());
     }
-    if use_case.name.to_snake_case().starts_with("list_") {
+    let needs_list_query_types = use_case.name.to_snake_case().starts_with("list_")
+        && storage_entity == "House";
+    if needs_list_query_types {
         common_imports.push("StorageListQuery".to_string());
         common_imports.push("StoragePredicate".to_string());
         common_imports.push("StoragePredicateOperator".to_string());
@@ -466,18 +499,36 @@ fn render_use_case_file(
             target_variant, action_variant
         );
 
-        let execute_logic = if action == "read" && has_id_input {
-            "        self.storage\n            .find_one(input.id)\n            .await\n            .map_err(__USE_CASE__Error::Unknown)?\n            .ok_or(__USE_CASE__Error::NotFound)"
-                .to_string()
-        } else if action == "delete" && has_id_input {
-            "        self.storage\n            .delete(input.id)\n            .await\n            .map_err(__USE_CASE__Error::Unknown)"
-                .to_string()
+        let execute_logic = if action == "read"
+            && output_type == storage_entity
+            && has_entity_id_input
+        {
+            let id_field = explicit_entity_id_input
+                .clone()
+                .unwrap_or_else(|| "id".to_string());
+            format!(
+                "        let storage_id = u32::try_from(input.{id_field})\n            .map_err(|_| __USE_CASE__Error::Unknown(\"EntityId out of range for storage id\".to_string()))?;\n\n        self.storage\n            .find_one(storage_id)\n            .await\n            .map_err(__USE_CASE__Error::Unknown)?\n            .ok_or(__USE_CASE__Error::NotFound)",
+                id_field = id_field
+            )
+        } else if action == "delete" && has_entity_id_input {
+            let id_field = explicit_entity_id_input
+                .clone()
+                .unwrap_or_else(|| "id".to_string());
+            format!(
+                "        let storage_id = u32::try_from(input.{id_field})\n            .map_err(|_| __USE_CASE__Error::Unknown(\"EntityId out of range for storage id\".to_string()))?;\n\n        self.storage\n            .delete(storage_id)\n            .await\n            .map_err(__USE_CASE__Error::Unknown)",
+                id_field = id_field
+            )
         } else if action == "create" && storage_entity == "House" {
             "        let data = House::new(input.owner_id, EntityId::default(), input.name);\n        self.storage\n            .save_one(data)\n            .await\n            .map_err(__USE_CASE__Error::Unknown)"
                 .to_string()
-        } else if action == "update" && has_id_input && storage_entity == "House" {
-            "        let existing = self\n            .storage\n            .find_one(input.id)\n            .await\n            .map_err(__USE_CASE__Error::Unknown)?\n            .ok_or(__USE_CASE__Error::NotFound)?;\n\n        let updated = House::new(\n            existing.owner_id(),\n            input.id,\n            input\n                .name\n                .unwrap_or_else(|| existing.name().to_string()),\n        );\n\n        self.storage\n            .update_one(input.id, updated)\n            .await\n            .map_err(__USE_CASE__Error::Unknown)"
-                .to_string()
+        } else if action == "update" && has_entity_id_input && storage_entity == "House" {
+            let id_field = explicit_entity_id_input
+                .clone()
+                .unwrap_or_else(|| "id".to_string());
+            format!(
+                "        let storage_id = u32::try_from(input.{id_field})\n            .map_err(|_| __USE_CASE__Error::Unknown(\"EntityId out of range for storage id\".to_string()))?;\n\n        let existing = self\n            .storage\n            .find_one(storage_id)\n            .await\n            .map_err(__USE_CASE__Error::Unknown)?\n            .ok_or(__USE_CASE__Error::NotFound)?;\n\n        let updated = House::new(\n            existing.owner_id(),\n            input.{id_field},\n            input\n                .name\n                .unwrap_or_else(|| existing.name().to_string()),\n        );\n\n        self.storage\n            .update_one(storage_id, updated)\n            .await\n            .map_err(__USE_CASE__Error::Unknown)",
+                id_field = id_field
+            )
         } else {
             format!(
                 "        Err(__USE_CASE__Error::Unknown(\"unsupported use case configuration: {}\".to_string()))",
@@ -493,7 +544,13 @@ fn render_use_case_file(
         // If the generated implementation doesn't use `input`, rename the
         // parameter to `_input` to avoid unused variable warnings.
         let uses_input = execute_logic.contains("input");
+        let uses_user = permission_check.contains("user") || execute_logic.contains("user");
+        let user_name = if uses_user { "user" } else { "_user" };
         let input_name = if uses_input { "input" } else { "_input" };
+        let impl_block = impl_block.replace(
+            "user: i64",
+            &format!("{}: i64", user_name),
+        );
         let impl_block = impl_block.replace(
             "input: __USE_CASE__Input",
             &format!("{}: __USE_CASE__Input", input_name),
@@ -527,7 +584,13 @@ fn render_use_case_file(
         );
 
         let uses_input = execute_logic.contains("input");
+        let uses_user = execute_logic.contains("user");
+        let user_name = if uses_user { "user" } else { "_user" };
         let input_name = if uses_input { "input" } else { "_input" };
+        let impl_block = impl_block.replace(
+            "user: i64",
+            &format!("{}: i64", user_name),
+        );
         let impl_block = impl_block.replace(
             "input: __USE_CASE__Input",
             &format!("{}: __USE_CASE__Input", input_name),
