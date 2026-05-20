@@ -1,8 +1,7 @@
-use heck::ToSnakeCase;
-use std::collections::HashMap;
+use heck::{ToSnakeCase, ToTitleCase};
+use std::collections::{HashMap, HashSet};
 
 use crate::parse::adapters::HttpMethod;
-
 fn sorted_map_entries(map: &HashMap<String, String>) -> Vec<(&str, &str)> {
     let mut entries = map
         .iter()
@@ -31,27 +30,31 @@ pub struct RustRouteFileContent {
     pub use_case_name: String,
     pub use_case_attr: String,
     pub use_case_params: Vec<String>,
+    pub use_case_input_types: HashMap<String, String>,
     pub use_case_error_type: String,
     pub error_mapping: HashMap<String, String>,
+    pub error_variants: Vec<String>,
 }
 
 impl From<&RustPresenterFileContent> for RustRouteFileContent {
     fn from(presenter_content: &RustPresenterFileContent) -> Self {
         Self {
             headers: format!(
-                "{}use crate::{};\n",
+                "{}use crate::adapters::{};\n",
                 presenter_content.headers,
                 presenter_content.struct_name
             ),
-            function_name: "".to_string(),
+            function_name: String::new(),
             presenter_struct_name: presenter_content.struct_name.clone(),
             presenter_template: presenter_content.templates.clone(),
             params: HashMap::new(),
             use_case_name: String::new(),
             use_case_attr: String::new(),
             use_case_params: Vec::new(),
+            use_case_input_types: HashMap::new(),
             use_case_error_type: String::new(),
             error_mapping: HashMap::new(),
+            error_variants: Vec::new(),
         }
     }
 }
@@ -59,6 +62,7 @@ impl From<&RustPresenterFileContent> for RustRouteFileContent {
 #[derive(Debug)]
 pub struct RustPresenterFileContent {
     pub headers: String,
+    pub presenter_headers: String,
     pub struct_name: String,
     pub attributes: HashMap<String, String>,
     pub templates: HashMap<String, String>,
@@ -68,14 +72,14 @@ pub struct RustPresenterFileContent {
 impl ToString for RustRouteFileContent {
     fn to_string(&self) -> String {
         let mut param_declarations = Vec::new();
-        let mut route_param_bindings = Vec::new();
+        let mut route_param_bindings = HashSet::new();
         for (param_name, param_type) in sorted_map_entries(&self.params) {
             let binding_name = param_name
                 .strip_prefix("Path(")
                 .and_then(|value| value.strip_suffix(')'))
                 .unwrap_or(param_name)
                 .to_string();
-            route_param_bindings.push(binding_name);
+            route_param_bindings.insert(binding_name);
             param_declarations.push(format!("        {}: {}", param_name, param_type));
         }
 
@@ -91,14 +95,40 @@ impl ToString for RustRouteFileContent {
             .collect::<Vec<String>>()
             .join(",\n    ");
 
+        let input_entries = sorted_map_entries(&self.use_case_input_types);
+        let body_field_entries = input_entries
+            .iter()
+            .filter(|(name, kind)| {
+                !route_param_bindings.contains(*name)
+                    && *name != "user_id"
+                    && *kind != "UserId"
+            })
+            .copied()
+            .collect::<Vec<(&str, &str)>>();
+
+        let body_struct_name = format!("{}Body", self.function_name.to_title_case().replace(' ', ""));
+        let body_struct = if body_field_entries.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "\n#[derive(serde::Deserialize)]\npub(super) struct {} {{\n{}\n}}\n\n",
+                body_struct_name,
+                body_field_entries
+                    .iter()
+                    .map(|(name, kind)| format!("    pub {}: {},", name, kind))
+                    .collect::<Vec<String>>()
+                    .join("\n")
+            )
+        };
+
         let mut input_fields = Vec::new();
-        for param_name in &self.use_case_params {
-            let value = if param_name == "user_id" {
+        for (param_name, param_type) in input_entries {
+            let value = if param_name == "user_id" || param_type == "UserId" {
                 "user_ctx.user_id".to_string()
             } else if route_param_bindings.contains(param_name) {
-                param_name.clone()
+                format!("{} as {}", param_name, param_type)
             } else {
-                "Default::default()".to_string()
+                format!("body.{}", param_name)
             };
             input_fields.push(format!("            {}: {},", param_name, value));
         }
@@ -114,29 +144,50 @@ impl ToString for RustRouteFileContent {
         };
 
         let mut error_arms = Vec::new();
-        for (use_case_error, http_error) in sorted_map_entries(&self.error_mapping) {
-            if use_case_error == "Unknown" {
+        // Use the declared variants from the application use case to render
+        // explicit match arms for every possible enum variant. If a variant
+        // has a mapping in `error_mapping`, use it; otherwise fallback to an
+        // internal error for that variant. This keeps matches exhaustive
+        // and avoids wildcard/unreachable pattern issues.
+        for variant in self.error_variants.iter() {
+            if variant == "Unknown" || variant.starts_with("Unknown(") {
+                // Unknown carries a message
                 error_arms.push(format!(
                     "                {}Error::Unknown(msg) => HttpError::internal(msg),",
                     self.use_case_name
                 ));
             } else {
-                error_arms.push(format!(
-                    "                {}Error::{} => HttpError::new(StatusCode::{}, \"{}\"),",
-                    self.use_case_name,
-                    use_case_error,
-                    http_error,
-                    http_error
-                ));
+                // Specific variant name (strip any args)
+                let name = variant
+                    .split('(')
+                    .next()
+                    .unwrap_or(variant)
+                    .trim();
+
+                if let Some(http_error) = self.error_mapping.get(name) {
+                    error_arms.push(format!(
+                        "                {}Error::{} => HttpError::new(StatusCode::{}, \"{}\"),",
+                        self.use_case_name,
+                        name,
+                        http_error,
+                        http_error
+                    ));
+                } else {
+                    error_arms.push(format!(
+                        "                {}Error::{} => HttpError::internal(\"{} error\".to_string()),",
+                        self.use_case_name,
+                        name,
+                        name
+                    ));
+                }
             }
         }
 
-        if !self.error_mapping.contains_key("Unknown") {
-            error_arms.push(format!(
-                "                {}Error::Unknown(msg) => HttpError::internal(msg),",
-                self.use_case_name
-            ));
-        }
+        let body_param = if body_field_entries.is_empty() {
+            String::new()
+        } else {
+            format!(",\n        Json(body): Json<{}>", body_struct_name)
+        };
 
         let handler_body = format!(
             "{input_block}\n        match presenter.{use_case_attr}.execute(user_ctx.user_id, input).await {{\n            Ok(output) => Ok(Json(serde_json::json!(output))),\n            Err(e) => Err(match e {{\n{error_arms}\n            }}),\n        }}",
@@ -152,26 +203,16 @@ impl ToString for RustRouteFileContent {
         };
 
         format!(
-            "{}
-
-impl<{}> {}<{}>
-where
-    {}
-{{
-    pub(super) async fn {}(
-        State(presenter): State<Arc<Self>>,
-        user_ctx: UserContext{}
-    ) -> HttpResult<serde_json::Value> {{
-{}
-    }}
-}}",
+            "{}{}\n\nimpl<{}> {}<{}>\nwhere\n    {}\n{{\n    pub(super) async fn {}(\n        State(presenter): State<Arc<Self>>,\n        user_ctx: UserContext{}{}\n    ) -> HttpResult<serde_json::Value> {{\n{}\n    }}\n}}",
             self.headers,
+            body_struct,
             template_names,
             self.presenter_struct_name,
             template_names,
             template_bounds,
             self.function_name.to_snake_case(),
             params_str,
+            body_param,
             handler_body
         )
     }
@@ -181,6 +222,7 @@ impl RustPresenterFileContent {
     pub fn new() -> Self {
         Self {
             headers: String::new(),
+            presenter_headers: String::new(),
             struct_name: String::new(),
             attributes: HashMap::new(),
             templates: HashMap::new(),
@@ -205,11 +247,11 @@ impl ToString for RustPresenterFileContent {
             .map(|(name, bound)| format!("{}: {}", name, bound))
             .collect::<Vec<String>>()
             .join(",\n\t");
-        let struct_fields = attribute_entries
-            .iter()
-            .map(|(name, ty)| format!("{}: {},", name, ty))
-            .collect::<Vec<String>>()
-            .join("\n\tpub(super) ");
+            let struct_fields = attribute_entries
+                .iter()
+                .map(|(name, ty)| format!("pub {}: {},", name, ty))
+                .collect::<Vec<String>>()
+                .join("\n\t");
         let ctor_args = attribute_entries
             .iter()
             .map(|(name, ty)| format!("{}: {}", name, ty))
@@ -227,42 +269,8 @@ impl ToString for RustPresenterFileContent {
             .join("\n\t\t\t");
 
         format!(
-            "{}
-pub struct {}<{}>
-where
-    {}
-{{
-    {}
-}}
-
-impl<
-    {}
-> {}<{}>
-where
-    {}
-{{
-    pub fn new(
-        {}
-    ) -> Self {{
-        Self {{
-            {}
-        }}
-    }}
-}}
-
-impl<
-    {}
-> HttpPresenter for {}<{}>
-where
-    {}
-{{
-    fn router(self: Arc<Self>) -> Router {{
-        Router::new()
-            {}
-            .with_state(self)
-    }}
-}}",
-            self.headers,
+            "{}\npub struct {}<{}>\nwhere\n    {}\n{{\n    {}\n}}\n\nimpl<\n    {}\n> {}<{}>\nwhere\n    {}\n{{\n    pub fn new(\n        {}\n    ) -> Self {{\n        Self {{\n            {}\n        }}\n    }}\n}}\n\nimpl<\n    {}\n> HttpPresenter for {}<{}>\nwhere\n    {}\n{{\n    fn router(self: Arc<Self>) -> Router {{\n        Router::new()\n            {}\n            .with_state(self)\n    }}\n}}",
+            self.presenter_headers,
             self.struct_name,
             template_names,
             template_bounds,

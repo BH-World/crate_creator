@@ -18,7 +18,7 @@
                         "auth": "jwt"
                     },
                     {
-                        "path": "/{id:i32}",
+                        "path": "/{id:EntityId}",
                         "name": "get_house",
                         "use_case": {
                             "name": "GetHouse",
@@ -52,7 +52,7 @@
                 ],
                 "PATCH": [
                     {
-                        "path": "/{id:i32}",
+                        "path": "/{id:EntityId}",
                         "name": "update_house",
                         "use_case": {
                             "name": "UpdateHouse",
@@ -68,7 +68,7 @@
                 ],
                 "DELETE": [
                     {
-                        "path": "/{id:i32}",
+                        "path": "/{id:EntityId}",
                         "name": "delete_house",
                         "use_case": {
                             "name": "DeleteHouse",

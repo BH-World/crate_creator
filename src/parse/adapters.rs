@@ -44,10 +44,12 @@ pub enum AuthKind {
     JWT,
 }
 
+#[allow(dead_code)]
 #[derive(Debug)]
 pub struct UseCaseCall {
     pub name: String,
     pub params: Vec<String>,
+    pub body: HashMap<String, String>,
     pub error_mapping: HashMap<String, String>,
 }
 
@@ -111,6 +113,30 @@ fn parse_route_needs(json: &Value) -> Result<Vec<HttpRouteNeed>, String> {
                             .collect()
                     })
                     .unwrap_or_else(Vec::new);
+                let body = obj
+                    .get("body")
+                    .map(|v| {
+                        let map = v.as_object().ok_or(
+                            "Expected 'body' in use_case to be an object".to_string(),
+                        )?;
+
+                        map.iter()
+                            .map(|(field_name, field_type)| {
+                                let field_type_value = field_type
+                                    .as_str()
+                                    .ok_or_else(|| {
+                                        format!(
+                                            "Expected body field type for '{}' to be a string",
+                                            field_name
+                                        )
+                                    })?
+                                    .to_string();
+                                Ok((field_name.clone(), field_type_value))
+                            })
+                            .collect::<Result<HashMap<String, String>, String>>()
+                    })
+                    .transpose()?
+                    .unwrap_or_default();
                 let error_mapping = obj
                     .get("error_mapping")
                     .map(|v| {
@@ -139,6 +165,7 @@ fn parse_route_needs(json: &Value) -> Result<Vec<HttpRouteNeed>, String> {
                 needs.push(HttpRouteNeed::UseCase(UseCaseCall {
                     name,
                     params,
+                    body,
                     error_mapping,
                 }));
             }
@@ -208,7 +235,7 @@ fn parse_routes(json: &Value) -> Result<Vec<HttpRoute>, String> {
     Ok(result)
 }
 fn parse_http_adapter(json: &Value) -> Result<HttpAdapterConfig, String> {
-    if let Some(obj) = json.as_object() {
+    if json.as_object().is_some() {
         Ok(HttpAdapterConfig {
             routes: parse_routes(json)?,
         })

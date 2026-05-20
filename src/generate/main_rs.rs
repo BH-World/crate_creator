@@ -250,7 +250,7 @@ fn render_http_bootstrap(
 
     let mut imports = vec![
         if needs_database {
-            "use common::{HttpPresenter, SQLConnector};".to_string()
+            "use common::{HttpPresenter, SQLConnector, run_migrations};".to_string()
         } else {
             "use common::HttpPresenter;".to_string()
         },
@@ -274,6 +274,10 @@ fn render_http_bootstrap(
         imports.push(format!(
             "use {}::infrastructures::storage::psql::{{{}}};",
             crate_module, storage_imports
+        ));
+        imports.push(format!(
+            "use {}::infrastructures::storage::psql::all_migrations;",
+            crate_module
         ));
     }
 
@@ -314,6 +318,10 @@ fn render_http_bootstrap(
         bootstrap_lines.push("    let db = SQLConnector::connect(&database_url)".to_string());
         bootstrap_lines.push("        .await".to_string());
         bootstrap_lines.push("        .map_err(|e| format!(\"Failed to connect to database: {}\", e))?;".to_string());
+        if !psql_entities.is_empty() {
+            bootstrap_lines.push("    let migrations = all_migrations();".to_string());
+            bootstrap_lines.push("    run_migrations(db.pool(), &migrations).await?;".to_string());
+        }
     }
 
     for entity in &psql_entities {

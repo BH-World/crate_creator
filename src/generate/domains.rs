@@ -18,6 +18,7 @@ pub struct CreatedDomainEntity {
     pub fields: Vec<(String, String)>,
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct CreatedDomainPermissions {
     pub target_enum_name: String,
@@ -84,7 +85,8 @@ fn get_entity_content(entity: &DomainEntity, created_domains: &mut CreatedDomain
 
     let mut imports = Vec::new();
     let mut content = format!(
-        "pub struct {} {{
+        "#[derive(Debug, Clone, serde::Serialize)]
+pub struct {} {{
     {}
 }}
 

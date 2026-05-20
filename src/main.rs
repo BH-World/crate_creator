@@ -89,7 +89,7 @@ fn gen_code(graph: CrateGraph) -> Result<(), String> {
     generate_main_rs(&name, &path, &adapters, &applications, &infrastructures)?;
     let created_domains = generate_domains(&name, &path, domains)?;
     generate_infrastructures(&name, &path, infrastructures, &created_domains)?;
-    generate_adapters(&name, &path, adapters)?;
+    generate_adapters(&name, &path, adapters, &applications)?;
     generate_applications(&path, applications, &created_domains)?;
     generate_lib_rs(&path)?;
     generate_documentation(&name, &path)?;

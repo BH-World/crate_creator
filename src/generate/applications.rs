@@ -490,6 +490,15 @@ fn render_use_case_file(
             storage_entity, storage_entity
         );
 
+        // If the generated implementation doesn't use `input`, rename the
+        // parameter to `_input` to avoid unused variable warnings.
+        let uses_input = execute_logic.contains("input");
+        let input_name = if uses_input { "input" } else { "_input" };
+        let impl_block = impl_block.replace(
+            "input: __USE_CASE__Input",
+            &format!("{}: __USE_CASE__Input", input_name),
+        );
+
         (
             format!(
                 "pub struct __USE_CASE__UseCase<S, P>\nwhere\n    S: Storage<{}> + Send + Sync,\n    P: PermissionServiceTrait<DomainTargetPermission, DomainActionPermission> + Send + Sync,\n{{\n    storage: S,\n    permission_service: P,\n}}",
@@ -517,6 +526,13 @@ fn render_use_case_file(
             storage_entity, storage_entity
         );
 
+        let uses_input = execute_logic.contains("input");
+        let input_name = if uses_input { "input" } else { "_input" };
+        let impl_block = impl_block.replace(
+            "input: __USE_CASE__Input",
+            &format!("{}: __USE_CASE__Input", input_name),
+        );
+
         (
             format!(
                 "pub struct __USE_CASE__UseCase<S>\nwhere\n    S: Storage<{}> + Send + Sync,\n{{\n    storage: S,\n}}",
@@ -527,7 +543,15 @@ fn render_use_case_file(
             execute_logic,
         )
     } else {
-        let impl_block = "impl __USE_CASE__UseCase {\n    pub fn new() -> Self {\n        Self\n    }\n}\n\nimpl UseCase<__USE_CASE__Input, __OUTPUT_TYPE__, __USE_CASE__Error> for __USE_CASE__UseCase {\n    async fn execute(&self, user: i64, input: __USE_CASE__Input) -> Result<__OUTPUT_TYPE__, __USE_CASE__Error> {\n__PERMISSION_CHECK__\n__EXECUTE_LOGIC__\n    }\n}".to_string();
+
+        let mut impl_block = "impl __USE_CASE__UseCase {\n    pub fn new() -> Self {\n        Self\n    }\n}\n\nimpl UseCase<__USE_CASE__Input, __OUTPUT_TYPE__, __USE_CASE__Error> for __USE_CASE__UseCase {\n    async fn execute(&self, user: i64, input: __USE_CASE__Input) -> Result<__OUTPUT_TYPE__, __USE_CASE__Error> {\n__PERMISSION_CHECK__\n__EXECUTE_LOGIC__\n    }\n}".to_string();
+
+        let uses_input = impl_block.contains("input");
+        let input_name = if uses_input { "input" } else { "_input" };
+        impl_block = impl_block.replace(
+            "input: __USE_CASE__Input",
+            &format!("{}: __USE_CASE__Input", input_name),
+        );
 
         (
             "pub struct __USE_CASE__UseCase;".to_string(),
@@ -542,10 +566,13 @@ fn render_use_case_file(
 
     let template = r#"__IMPORTS__
 
+#[allow(unused_variables)]
+
 pub struct __USE_CASE__Input {
 __INPUT_FIELDS__
 }
 
+#[derive(serde::Serialize)]
 pub struct __USE_CASE__Output {
 __OUTPUT_FIELDS__
 }
