@@ -1,0 +1,15 @@
+__HEADERS__
+
+__BODY_STRUCT__
+
+impl<__TEMPLATE_NAMES__> __PRESENTER_STRUCT_NAME__<__TEMPLATE_NAMES__>
+where
+    __TEMPLATE_BOUNDS__
+{
+    pub(super) async fn __FUNCTION_NAME__(
+        State(presenter): State<Arc<Self>>,
+        user_ctx: UserContext__PARAMS__
+    ) -> HttpResult<serde_json::Value> {
+__HANDLER_BODY__
+    }
+}

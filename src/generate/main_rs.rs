@@ -6,7 +6,7 @@ use crate::parse::{
     infrastructures::{CrateInfrastructure, StorageKind},
 };
 
-use super::tools::{create_file, create_folder};
+use super::tools::{apply_template, create_file, create_folder};
 
 fn main_rs_file_path(path: &str) -> String {
     format!("{}/src/main.rs", path)
@@ -314,13 +314,13 @@ fn render_http_bootstrap(
         bootstrap_lines.push("    let database_url = env_values".to_string());
         bootstrap_lines.push("        .get(\"DATABASE_URL\")".to_string());
         bootstrap_lines.push("        .cloned()".to_string());
-        bootstrap_lines.push("        .ok_or_else(|| \"DATABASE_URL is required to initialize storage\".to_string())?;".to_string());
+        bootstrap_lines.push("        .expect(\"DATABASE_URL is required to initialize storage\");".to_string());
         bootstrap_lines.push("    let db = SQLConnector::connect(&database_url)".to_string());
         bootstrap_lines.push("        .await".to_string());
-        bootstrap_lines.push("        .map_err(|e| format!(\"Failed to connect to database: {}\", e))?;".to_string());
+        bootstrap_lines.push("        .expect(\"Failed to connect to database\");".to_string());
         if !psql_entities.is_empty() {
             bootstrap_lines.push("    let migrations = all_migrations();".to_string());
-            bootstrap_lines.push("    run_migrations(db.pool(), &migrations).await?;".to_string());
+            bootstrap_lines.push("    run_migrations(db.pool(), &migrations).await.expect(\"Failed to run migrations\");".to_string());
         }
     }
 
@@ -399,21 +399,33 @@ fn main_rs_content(
         .iter()
         .any(|adapter| matches!(adapter.adapter_type, AdapterType::Http(_)));
 
-    if has_http_adapter {
+    let main_body = if has_http_adapter {
         let (imports, http_bootstrap) =
             render_http_bootstrap(crate_name, adapters, applications, infrastructures)?;
-        Ok(format!(
-            "use std::sync::Arc;\n\n{}\n\n{}\n#[tokio::main]\nasync fn main() -> Result<(), String> {{\n    dotenvy::dotenv().ok();\n    let env_values = init_env();\n\n    let host = env_values\n        .get(\"APP_HOST\")\n        .cloned()\n        .unwrap_or_else(|| \"0.0.0.0\".to_string());\n    let port = env_values\n        .get(\"APP_PORT\")\n        .cloned()\n        .unwrap_or_else(|| \"3000\".to_string());\n    let address = format!(\"{{}}:{{}}\", host, port);\n\n{}\n\n    let listener = tokio::net::TcpListener::bind(&address)\n        .await\n        .map_err(|e| format!(\"Failed to bind {{}}: {{}}\", address, e))?;\n\n    println!(\"HTTP server running on {{}}\", address);\n\n    axum::serve(listener, app)\n        .await\n        .map_err(|e| format!(\"HTTP server error: {{}}\", e))\n}}\n",
-            imports,
-            init_env_fn,
-            http_bootstrap,
-        ))
+        let mut body = String::new();
+        body.push_str("    dotenvy::dotenv().ok();\n    let env_values = init_env();\n\n    let host = env_values\n        .get(\"APP_HOST\")\n        .cloned()\n        .unwrap_or_else(|| \"0.0.0.0\".to_string());\n    let port = env_values\n        .get(\"APP_PORT\")\n        .cloned()\n        .unwrap_or_else(|| \"3000\".to_string());\n    let address = format!(\"{}:{}\", host, port);\n\n");
+        body.push_str(&http_bootstrap);
+        body.push_str("\n\n    let listener = tokio::net::TcpListener::bind(&address)\n        .await\n        .expect(\"Failed to bind to address\");\n\n    println!(\"HTTP server running on {}\", address);\n\n    axum::serve(listener, app)\n        .await\n        .expect(\"Failed to start HTTP server\");");
+        apply_template(
+            include_str!("templates/main_rs.txt"),
+            &[
+                ("__IMPORTS__", &imports),
+                ("__INIT_ENV_FN__", &init_env_fn),
+                ("__MAIN_BODY__", &body),
+            ],
+        )
     } else {
-        Ok(format!(
-            "{}\nfn main() -> Result<(), String> {{\n    dotenvy::dotenv().ok();\n    let _ = init_env();\n    println!(\"No HTTP adapter configured; generated crate is initialized.\");\n    Ok(())\n}}\n",
-            init_env_fn
-        ))
-    }
+        apply_template(
+            include_str!("templates/main_rs.txt"),
+            &[
+                ("__IMPORTS__", ""),
+                ("__INIT_ENV_FN__", &init_env_fn),
+                ("__MAIN_BODY__", "    dotenvy::dotenv().ok();\n    let _ = init_env();\n    println!(\"No HTTP adapter configured; generated crate is initialized.\");\n    Ok(())"),
+            ],
+        )
+    };
+
+    Ok(main_body)
 }
 
 pub fn generate_main_rs(

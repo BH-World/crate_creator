@@ -1,6 +1,7 @@
 use heck::{ToSnakeCase, ToTitleCase};
 use std::collections::{HashMap, HashSet};
 
+use crate::generate::tools::apply_template;
 use crate::parse::adapters::HttpMethod;
 fn sorted_map_entries(map: &HashMap<String, String>) -> Vec<(&str, &str)> {
     let mut entries = map
@@ -126,7 +127,8 @@ impl ToString for RustRouteFileContent {
             let value = if param_name == "user_id" || param_type == "UserId" {
                 "user_ctx.user_id".to_string()
             } else if route_param_bindings.contains(param_name) {
-                format!("{} as {}", param_name, param_type)
+                // Assume the route param is already typed per JSON; use it directly.
+                format!("{}", param_name)
             } else {
                 format!("body.{}", param_name)
             };
@@ -202,18 +204,18 @@ impl ToString for RustRouteFileContent {
             format!(",\n{}", param_declarations.join(",\n"))
         };
 
-        format!(
-            "{}{}\n\nimpl<{}> {}<{}>\nwhere\n    {}\n{{\n    pub(super) async fn {}(\n        State(presenter): State<Arc<Self>>,\n        user_ctx: UserContext{}{}\n    ) -> HttpResult<serde_json::Value> {{\n{}\n    }}\n}}",
-            self.headers,
-            body_struct,
-            template_names,
-            self.presenter_struct_name,
-            template_names,
-            template_bounds,
-            self.function_name.to_snake_case(),
-            params_str,
-            body_param,
-            handler_body
+        apply_template(
+            include_str!("templates/rust_file/route.txt"),
+            &[
+                ("__HEADERS__", &self.headers),
+                ("__BODY_STRUCT__", &body_struct),
+                ("__TEMPLATE_NAMES__", &template_names),
+                ("__PRESENTER_STRUCT_NAME__", &self.presenter_struct_name),
+                ("__TEMPLATE_BOUNDS__", &template_bounds),
+                ("__FUNCTION_NAME__", &self.function_name.to_snake_case()),
+                ("__PARAMS__", &params_str),
+                ("__HANDLER_BODY__", &handler_body),
+            ],
         )
     }
 }
@@ -268,24 +270,18 @@ impl ToString for RustPresenterFileContent {
             .collect::<Vec<String>>()
             .join("\n\t\t\t");
 
-        format!(
-            "{}\npub struct {}<{}>\nwhere\n    {}\n{{\n    {}\n}}\n\nimpl<\n    {}\n> {}<{}>\nwhere\n    {}\n{{\n    pub fn new(\n        {}\n    ) -> Self {{\n        Self {{\n            {}\n        }}\n    }}\n}}\n\nimpl<\n    {}\n> HttpPresenter for {}<{}>\nwhere\n    {}\n{{\n    fn router(self: Arc<Self>) -> Router {{\n        Router::new()\n            {}\n            .with_state(self)\n    }}\n}}",
-            self.presenter_headers,
-            self.struct_name,
-            template_names,
-            template_bounds,
-            struct_fields,
-            template_names,
-            self.struct_name,
-            template_names,
-            template_bounds,
-            ctor_args,
-            ctor_assignments,
-            template_names,
-            self.struct_name,
-            template_names,
-            template_bounds,
-            router_routes
+        apply_template(
+            include_str!("templates/rust_file/presenter.txt"),
+            &[
+                ("__HEADERS__", &self.presenter_headers),
+                ("__STRUCT_NAME__", &self.struct_name),
+                ("__TEMPLATE_NAMES__", &template_names),
+                ("__TEMPLATE_BOUNDS__", &template_bounds),
+                ("__STRUCT_FIELDS__", &struct_fields),
+                ("__CTOR_ARGS__", &ctor_args),
+                ("__CTOR_ASSIGNMENTS__", &ctor_assignments),
+                ("__ROUTER_ROUTES__", &router_routes),
+            ],
         )
     }
 }

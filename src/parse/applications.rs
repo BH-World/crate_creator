@@ -27,6 +27,37 @@ pub struct ApplicationUseCase {
     pub needs: Vec<ApplicationNeeds>,
     pub errors: Vec<String>,
     pub templates: HashMap<String, String>,
+    pub returns: Option<ReturnSpec>,
+}
+
+#[derive(Debug)]
+pub struct Predicate {
+    pub field: String,
+    pub operator: String,
+    pub value: String,
+}
+
+#[derive(Debug)]
+pub enum ReturnCall {
+    Expr(String),
+    StorageCall {
+        method: String,
+        limit: Option<u32>,
+        offset: Option<u32>,
+        predicates: Option<Vec<Predicate>>,
+        arg: Option<String>,
+    },
+    InfrastructureCall {
+        method: String,
+        args: Option<Vec<String>>,
+    },
+}
+
+#[derive(Debug)]
+pub struct ReturnSpec {
+    pub call: ReturnCall,
+    pub on_err: Option<String>,
+    pub on_none: Option<String>,
 }
 
 #[derive(Debug)]
@@ -261,6 +292,56 @@ fn parse_use_case(name: &str, uc_json: &serde_json::Value) -> Result<Application
         None => vec![],
     };
     let templates = generate_templates(name, &needs);
+    let returns = match uc_json.get("returns") {
+        None => None,
+        Some(v) => {
+            if let Some(s) = v.as_str() {
+                Some(ReturnSpec { call: ReturnCall::Expr(s.to_string()), on_err: None, on_none: None })
+            } else if let Some(obj) = v.as_object() {
+                // structured form: require a `target` field: "storage" | "infrastructure" | "expr"
+                let target = obj.get("target").and_then(|t| t.as_str()).ok_or_else(|| format!("The returns object for '{}' must contain 'target'", name))?;
+                let on_err = obj.get("on_err").and_then(|c| c.as_str()).map(String::from);
+                let on_none = obj.get("on_none").and_then(|c| c.as_str()).map(String::from);
+                match target {
+                    "storage" => {
+                        let method = obj.get("method").and_then(|m| m.as_str()).ok_or_else(|| format!("The returns for '{}' with target=storage must contain 'method'", name))?.to_string();
+                        let limit = obj.get("limit").and_then(|n| n.as_u64()).and_then(|n| u32::try_from(n).ok());
+                        let offset = obj.get("offset").and_then(|n| n.as_u64()).and_then(|n| u32::try_from(n).ok());
+                        let arg = obj.get("arg").and_then(|a| a.as_str()).map(String::from);
+                        let predicates = if let Some(preds) = obj.get("predicates") {
+                            let arr = preds.as_array().ok_or_else(|| format!("The returns.predicates for '{}' must be an array", name))?;
+                            let mut v = Vec::new();
+                            for p in arr {
+                                let p_obj = p.as_object().ok_or_else(|| format!("Each predicate for '{}' must be an object", name))?;
+                                let field = p_obj.get("field").and_then(|s| s.as_str()).ok_or_else(|| format!("Predicate missing 'field' in '{}'", name))?.to_string();
+                                let operator = p_obj.get("operator").and_then(|s| s.as_str()).ok_or_else(|| format!("Predicate missing 'operator' in '{}'", name))?.to_string();
+                                let value = p_obj.get("value").and_then(|s| s.as_str()).ok_or_else(|| format!("Predicate missing 'value' in '{}'", name))?.to_string();
+                                v.push(Predicate { field, operator, value });
+                            }
+                            Some(v)
+                        } else {
+                            None
+                        };
+                        Some(ReturnSpec { call: ReturnCall::StorageCall { method, limit, offset, predicates, arg }, on_err, on_none })
+                    }
+                    "infrastructure" => {
+                        let method = obj.get("method").and_then(|m| m.as_str()).ok_or_else(|| format!("The returns for '{}' with target=infrastructure must contain 'method'", name))?.to_string();
+                        let args = obj.get("args").and_then(|a| a.as_array()).map(|arr| {
+                            arr.iter().filter_map(|v| v.as_str().map(String::from)).collect::<Vec<String>>()
+                        });
+                        Some(ReturnSpec { call: ReturnCall::InfrastructureCall { method, args }, on_err, on_none })
+                    }
+                    "expr" => {
+                        let expr = obj.get("expr").and_then(|e| e.as_str()).ok_or_else(|| format!("The returns for '{}' with target=expr must contain 'expr'", name))?.to_string();
+                        Some(ReturnSpec { call: ReturnCall::Expr(expr), on_err, on_none })
+                    }
+                    other => return Err(format!("Unknown returns.target '{}' for '{}', expected 'storage', 'infrastructure' or 'expr'", other, name)),
+                }
+            } else {
+                return Err(format!("The returns field for '{}' should be a string or object", name));
+            }
+        }
+    };
     Ok(ApplicationUseCase {
         name: name.to_string(),
         ia,
@@ -269,6 +350,7 @@ fn parse_use_case(name: &str, uc_json: &serde_json::Value) -> Result<Application
         needs,
         errors,
         templates,
+        returns,
     })
 }
 

@@ -77,8 +77,8 @@
                 "category": "String",
                 "rarity": "String",
                 "stackable": "bool",
-                "max_stack": "u32",
-                "sell_price": "u64"
+                "max_stack": "i64",
+                "sell_price": "i64"
             },
             "LootTable": {
                 "id": "EntityId",
@@ -90,7 +90,7 @@
                 "id": "EntityId",
                 "name": "String",
                 "output_item_id": "EntityId",
-                "output_quantity": "u32",
+                "output_quantity": "i64",
                 "station": "String"
             }
         },
@@ -121,6 +121,14 @@
                 ],
                 "needs": {
                     "storage": "Item"
+                },
+                "returns": {
+                    "target": "storage",
+                    "method": "list",
+                    "limit": 100,
+                    "offset": 0,
+                    "predicates": [],
+                    "on_err": "Unknown"
                 }
             },
             "GetItem": {
@@ -133,6 +141,13 @@
                 ],
                 "needs": {
                     "storage": "Item"
+                },
+                "returns": {
+                    "target": "storage",
+                    "method": "find_one",
+                    "arg": "input.id",
+                    "on_err": "Unknown",
+                    "on_none": "NotFound"
                 }
             },
             "SearchItems": {
@@ -149,6 +164,20 @@
                 ],
                 "needs": {
                     "storage": "Item"
+                },
+                "returns": {
+                    "target": "storage",
+                    "method": "list",
+                    "limit": 100,
+                    "offset": 0,
+                    "predicates": [
+                        {
+                            "field": "name",
+                            "operator": "Contains",
+                            "value": "input.query.clone()"
+                        }
+                    ],
+                    "on_err": "Unknown"
                 }
             },
             "ListLootTables": {
@@ -162,6 +191,14 @@
                 ],
                 "needs": {
                     "storage": "LootTable"
+                },
+                "returns": {
+                    "target": "storage",
+                    "method": "list",
+                    "limit": 100,
+                    "offset": 0,
+                    "predicates": [],
+                    "on_err": "Unknown"
                 }
             },
             "GetRecipe": {
@@ -174,6 +211,13 @@
                 ],
                 "needs": {
                     "storage": "Recipe"
+                },
+                "returns": {
+                    "target": "storage",
+                    "method": "find_one",
+                    "arg": "input.id",
+                    "on_err": "Unknown",
+                    "on_none": "NotFound"
                 }
             }
         }
@@ -191,7 +235,7 @@
                             "rarity": "String",
                             "stackable": "bool",
                             "max_stack": "i64",
-                            "sell_price": "u64"
+                            "sell_price": "i64"
                         }
                     },
                     {

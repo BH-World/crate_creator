@@ -1,0 +1,9 @@
+use std::sync::Arc;
+
+__IMPORTS__
+
+__INIT_ENV_FN__
+#[tokio::main]
+async fn main() {
+    __MAIN_BODY__
+}

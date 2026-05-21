@@ -2,7 +2,9 @@ use crate::{
     claude::generate_logic,
     generate::domains::{CreatedDomainEntity, CreatedDomains},
     generate::tools::{apply_template, create_file, create_folder, render_module_exports},
-    parse::applications::{ApplicationNeeds, ApplicationUseCase, CrateApplication, IOKind},
+    parse::applications::{
+        ApplicationNeeds, ApplicationUseCase, CrateApplication, IOKind, ReturnCall,
+    },
 };
 use heck::{ToSnakeCase, ToUpperCamelCase};
 
@@ -57,7 +59,10 @@ fn is_primitive_domain_type(type_name: &str) -> bool {
     )
 }
 
-fn collect_domain_imports(use_case: &ApplicationUseCase, storage_entity: Option<&str>) -> Vec<String> {
+fn collect_domain_imports(
+    use_case: &ApplicationUseCase,
+    storage_entity: Option<&str>,
+) -> Vec<String> {
     let mut imports = use_case
         .inputs
         .values()
@@ -230,7 +235,8 @@ fn describe_entity(entity: &CreatedDomainEntity) -> String {
         methods.push("- id() is available through the Entity trait when imported".to_string());
     }
     if entity.fields.iter().any(|(field, _)| field == "name") {
-        methods.push("- name() is available through the NamedEntity trait when imported".to_string());
+        methods
+            .push("- name() is available through the NamedEntity trait when imported".to_string());
     }
     for (field, kind) in &entity.fields {
         if field != "id" && field != "name" {
@@ -397,17 +403,6 @@ fn render_use_case_file(
         .collect::<Vec<String>>()
         .join("\n");
 
-    let output_type = if use_case.outputs.is_empty() {
-        "()".to_string()
-    } else if use_case.outputs.len() == 1 && use_case.outputs.iter().next().unwrap().0 == "value" {
-        format!(
-            "{}",
-            io_kind_to_string(use_case.outputs.iter().next().unwrap().1)
-        )
-    } else {
-        format!("{}Output", use_case.name)
-    };
-
     let effective_storage_entity = inferred_storage_need(use_case);
     let mut domain_types = use_case
         .inputs
@@ -421,6 +416,29 @@ fn render_use_case_file(
             .map(|(_, typ)| base_type(&io_kind_to_string(typ)).to_string()),
     );
     let storage_entity = effective_storage_entity.as_deref().unwrap_or("()");
+
+    let output_type = if !use_case.outputs.is_empty() {
+        if use_case.outputs.len() == 1 && use_case.outputs.iter().next().unwrap().0 == "value" {
+            format!(
+                "{}",
+                io_kind_to_string(use_case.outputs.iter().next().unwrap().1)
+            )
+        } else {
+            format!("{}Output", use_case.name)
+        }
+    } else if let Some(ret_spec) = &use_case.returns {
+        // Allow special keywords or structured calls to map to storage/infrastructure results
+        match &ret_spec.call {
+            ReturnCall::Expr(s) if s == "storage" || s == "infrastructure" => {
+                storage_entity.to_string()
+            }
+            ReturnCall::Expr(s) => s.clone(),
+            ReturnCall::StorageCall { .. } => storage_entity.to_string(),
+            ReturnCall::InfrastructureCall { .. } => storage_entity.to_string(),
+        }
+    } else {
+        "()".to_string()
+    };
     let uses_house = domain_types.iter().any(|t| t == "House")
         || output_type == "House"
         || storage_entity == "House";
@@ -431,7 +449,28 @@ fn render_use_case_file(
             && storage_entity == "House");
     let uses_user_id = domain_types.iter().any(|t| t == "UserId");
     let has_permission = permission_need(use_case).is_some();
-    let has_storage = effective_storage_entity.is_some();
+    let mut has_storage = effective_storage_entity.is_some();
+    if let Some(ret) = &use_case.returns {
+        match &ret.call {
+            ReturnCall::Expr(s)
+                if s.starts_with("storage.") || s.starts_with("infrastructure.") =>
+            {
+                has_storage = true;
+            }
+            ReturnCall::StorageCall { .. } => {
+                has_storage = true;
+            }
+            _ => {}
+        }
+    }
+
+    // Do not assume defaults: if the use case depends on storage, require an explicit `returns` spec
+    if effective_storage_entity.is_some() && use_case.returns.is_none() {
+        return Err(format!(
+            "Use case '{}' depends on storage; please provide a `returns` specification with an explicit call (e.g. 'storage.find_one(input.id)')",
+            use_case.name
+        ));
+    }
     let needs_named_entity = permission_need(use_case)
         .map(|(_, action)| action == "update")
         .unwrap_or(false)
@@ -465,8 +504,13 @@ fn render_use_case_file(
     if uses_entity_id {
         common_imports.push("EntityId".to_string());
     }
-    let needs_list_query_types = use_case.name.to_snake_case().starts_with("list_")
-        && storage_entity == "House";
+    let use_case_snake = use_case.name.to_snake_case();
+    let needs_list_query_types = use_case_snake.starts_with("list_")
+        || use_case_snake.starts_with("search_")
+        || matches!(
+            use_case.returns.as_ref().map(|ret| &ret.call),
+            Some(ReturnCall::StorageCall { method, .. }) if method == "list"
+        );
     if needs_list_query_types {
         common_imports.push("StorageListQuery".to_string());
         common_imports.push("StoragePredicate".to_string());
@@ -507,7 +551,7 @@ fn render_use_case_file(
                 .clone()
                 .unwrap_or_else(|| "id".to_string());
             format!(
-                "        let storage_id = u32::try_from(input.{id_field})\n            .map_err(|_| __USE_CASE__Error::Unknown(\"EntityId out of range for storage id\".to_string()))?;\n\n        self.storage\n            .find_one(storage_id)\n            .await\n            .map_err(__USE_CASE__Error::Unknown)?\n            .ok_or(__USE_CASE__Error::NotFound)",
+                "        self.storage\n            .find_one(input.{id_field})\n            .await\n            .map_err(__USE_CASE__Error::Unknown)?\n            .ok_or(__USE_CASE__Error::NotFound)",
                 id_field = id_field
             )
         } else if action == "delete" && has_entity_id_input {
@@ -515,7 +559,7 @@ fn render_use_case_file(
                 .clone()
                 .unwrap_or_else(|| "id".to_string());
             format!(
-                "        let storage_id = u32::try_from(input.{id_field})\n            .map_err(|_| __USE_CASE__Error::Unknown(\"EntityId out of range for storage id\".to_string()))?;\n\n        self.storage\n            .delete(storage_id)\n            .await\n            .map_err(__USE_CASE__Error::Unknown)",
+                "        self.storage\n            .delete(input.{id_field})\n            .await\n            .map_err(__USE_CASE__Error::Unknown)",
                 id_field = id_field
             )
         } else if action == "create" && storage_entity == "House" {
@@ -526,7 +570,7 @@ fn render_use_case_file(
                 .clone()
                 .unwrap_or_else(|| "id".to_string());
             format!(
-                "        let storage_id = u32::try_from(input.{id_field})\n            .map_err(|_| __USE_CASE__Error::Unknown(\"EntityId out of range for storage id\".to_string()))?;\n\n        let existing = self\n            .storage\n            .find_one(storage_id)\n            .await\n            .map_err(__USE_CASE__Error::Unknown)?\n            .ok_or(__USE_CASE__Error::NotFound)?;\n\n        let updated = House::new(\n            existing.owner_id(),\n            input.{id_field},\n            input\n                .name\n                .unwrap_or_else(|| existing.name().to_string()),\n        );\n\n        self.storage\n            .update_one(storage_id, updated)\n            .await\n            .map_err(__USE_CASE__Error::Unknown)",
+                "        let existing = self\n            .storage\n            .find_one(input.{id_field})\n            .await\n            .map_err(__USE_CASE__Error::Unknown)?\n            .ok_or(__USE_CASE__Error::NotFound)?;\n\n        let updated = House::new(\n            existing.owner_id(),\n            input.{id_field},\n            input\n                .name\n                .unwrap_or_else(|| existing.name().to_string()),\n        );\n\n        self.storage\n            .update_one(input.{id_field}, updated)\n            .await\n            .map_err(__USE_CASE__Error::Unknown)",
                 id_field = id_field
             )
         } else {
@@ -541,16 +585,9 @@ fn render_use_case_file(
             storage_entity, storage_entity
         );
 
-        // If the generated implementation doesn't use `input`, rename the
-        // parameter to `_input` to avoid unused variable warnings.
-        let uses_input = execute_logic.contains("input");
-        let uses_user = permission_check.contains("user") || execute_logic.contains("user");
-        let user_name = if uses_user { "user" } else { "_user" };
-        let input_name = if uses_input { "input" } else { "_input" };
-        let impl_block = impl_block.replace(
-            "user: i64",
-            &format!("{}: i64", user_name),
-        );
+        let user_name = "user";
+        let input_name = "input";
+        let impl_block = impl_block.replace("user: i64", &format!("{}: i64", user_name));
         let impl_block = impl_block.replace(
             "input: __USE_CASE__Input",
             &format!("{}: __USE_CASE__Input", input_name),
@@ -583,18 +620,9 @@ fn render_use_case_file(
             storage_entity, storage_entity
         );
 
-        let uses_input = execute_logic.contains("input");
-        let uses_user = execute_logic.contains("user");
-        let user_name = if uses_user { "user" } else { "_user" };
-        let input_name = if uses_input { "input" } else { "_input" };
-        let impl_block = impl_block.replace(
-            "user: i64",
-            &format!("{}: i64", user_name),
-        );
-        let impl_block = impl_block.replace(
-            "input: __USE_CASE__Input",
-            &format!("{}: __USE_CASE__Input", input_name),
-        );
+        let impl_block = impl_block.replace("user: EntityId", "user: EntityId");
+        let impl_block: String =
+            impl_block.replace("input: __USE_CASE__Input", "input: __USE_CASE__Input");
 
         (
             format!(
@@ -606,15 +634,7 @@ fn render_use_case_file(
             execute_logic,
         )
     } else {
-
-        let mut impl_block = "impl __USE_CASE__UseCase {\n    pub fn new() -> Self {\n        Self\n    }\n}\n\nimpl UseCase<__USE_CASE__Input, __OUTPUT_TYPE__, __USE_CASE__Error> for __USE_CASE__UseCase {\n    async fn execute(&self, user: i64, input: __USE_CASE__Input) -> Result<__OUTPUT_TYPE__, __USE_CASE__Error> {\n__PERMISSION_CHECK__\n__EXECUTE_LOGIC__\n    }\n}".to_string();
-
-        let uses_input = impl_block.contains("input");
-        let input_name = if uses_input { "input" } else { "_input" };
-        impl_block = impl_block.replace(
-            "input: __USE_CASE__Input",
-            &format!("{}: __USE_CASE__Input", input_name),
-        );
+        let impl_block = "impl __USE_CASE__UseCase {\n    pub fn new() -> Self {\n        Self\n    }\n}\n\nimpl UseCase<__USE_CASE__Input, __OUTPUT_TYPE__, __USE_CASE__Error> for __USE_CASE__UseCase {\n    async fn execute(&self, user: i64, input: __USE_CASE__Input) -> Result<__OUTPUT_TYPE__, __USE_CASE__Error> {\n__PERMISSION_CHECK__\n__EXECUTE_LOGIC__\n    }\n}".to_string();
 
         (
             "pub struct __USE_CASE__UseCase;".to_string(),
@@ -627,29 +647,165 @@ fn render_use_case_file(
         )
     };
 
-    let template = r#"__IMPORTS__
+    // allow overriding the generated execute logic with an explicit `returns` spec
+    let mut execute_logic = execute_logic;
+    if let Some(ret_spec) = &use_case.returns {
+        match &ret_spec.call {
+            ReturnCall::Expr(expr) => {
+                if output_type == "()" {
+                    execute_logic = format!("        {}", expr);
+                } else {
+                    execute_logic = format!("        Ok({})", expr);
+                }
+            }
+            ReturnCall::StorageCall {
+                method,
+                limit,
+                offset,
+                predicates,
+                arg,
+            } => {
+                // Build call expression
+                let mut call_expr = String::new();
+                if method == "find_one" {
+                    let a = arg.as_ref().ok_or_else(|| {
+                        format!(
+                            "Use case '{}' returns.storage.find_one requires 'arg'",
+                            use_case.name
+                        )
+                    })?;
+                    call_expr = format!("self.storage.find_one({})", a);
+                } else if method == "list" {
+                    let lim = limit.unwrap_or(100);
+                    let off = offset.unwrap_or(0);
+                    let preds = if let Some(ps) = predicates {
+                        ps.iter()
+                            .map(|p| format!("StoragePredicate {{ field: \"{}\".to_string(), operator: StoragePredicateOperator::{}, value: {} }}", p.field, p.operator, p.value))
+                            .collect::<Vec<String>>()
+                            .join(", ")
+                    } else {
+                        String::new()
+                    };
+                    if preds.is_empty() {
+                        call_expr = format!(
+                            "self.storage.list(StorageListQuery {{ limit: {}, offset: {}, predicates: vec![] }})",
+                            lim, off
+                        );
+                    } else {
+                        call_expr = format!(
+                            "self.storage.list(StorageListQuery {{ limit: {}, offset: {}, predicates: vec![{}] }})",
+                            lim, off, preds
+                        );
+                    }
+                } else {
+                    // generic storage method with optional arg(s)
+                    if let Some(a) = arg {
+                        call_expr = format!("self.storage.{}({})", method, a);
+                    } else {
+                        call_expr = format!("self.storage.{}()", method);
+                    }
+                }
+                if !call_expr.contains(".await") {
+                    call_expr = format!("{}.await", call_expr);
+                }
 
-#[allow(unused_variables)]
+                let is_option = method == "find_one";
+                let on_err_mapping = ret_spec
+                    .on_err
+                    .as_ref()
+                    .map(|v| v.as_str())
+                    .unwrap_or("Unknown");
+                let on_none_mapping = ret_spec.on_none.as_ref().map(|v| v.as_str());
 
-pub struct __USE_CASE__Input {
-__INPUT_FIELDS__
-}
+                if is_option {
+                    let map_err = if on_err_mapping == "Unknown" {
+                        ".map_err(__USE_CASE__Error::Unknown)?".to_string()
+                    } else {
+                        format!(".map_err(__USE_CASE__Error::{})?", on_err_mapping)
+                    };
+                    if let Some(on_none) = on_none_mapping {
+                        execute_logic = format!(
+                            "        {}{} .ok_or(__USE_CASE__Error::{} )",
+                            call_expr,
+                            map_err,
+                            on_none
+                        );
+                    } else {
+                        execute_logic = format!(
+                            "        {}{} .ok_or(__USE_CASE__Error::NotFound)",
+                            call_expr,
+                            map_err
+                        );
+                    }
+                } else {
+                    // assume Result<T, E>
+                    let mut wrapped = false;
+                    if use_case.outputs.len() == 1 {
+                        let (field_name, field_kind) = use_case.outputs.iter().next().unwrap();
+                        let kind_str = io_kind_to_string(field_kind);
+                        if kind_str.starts_with("Vec<") {
+                            if on_err_mapping == "Unknown" {
+                                execute_logic = format!(
+                                    "        let res = {}.map_err(__USE_CASE__Error::Unknown)?;\n        Ok(__USE_CASE__Output {{ {}: res }})",
+                                    call_expr, field_name
+                                );
+                            } else {
+                                execute_logic = format!(
+                                    "        let res = {}.map_err(__USE_CASE__Error::{})?;\n        Ok(__USE_CASE__Output {{ {}: res }})",
+                                    call_expr, on_err_mapping, field_name
+                                );
+                            }
+                            wrapped = true;
+                        }
+                    }
+                    if !wrapped {
+                        if on_err_mapping == "Unknown" {
+                            execute_logic = format!(
+                                "        {}.map_err(__USE_CASE__Error::Unknown)",
+                                call_expr
+                            );
+                        } else {
+                            execute_logic = format!(
+                                "        {}.map_err(__USE_CASE__Error::{})",
+                                call_expr, on_err_mapping
+                            );
+                        }
+                    }
+                }
+            }
+            ReturnCall::InfrastructureCall { method, args } => {
+                let args_str = if let Some(a) = args {
+                    a.join(", ")
+                } else {
+                    String::new()
+                };
+                let mut call_expr = if args_str.is_empty() {
+                    format!("self.{}()", method)
+                } else {
+                    format!("self.{}({})", method, args_str)
+                };
+                if !call_expr.contains(".await") {
+                    call_expr = format!("{}.await", call_expr);
+                }
+                let on_err_mapping = ret_spec
+                    .on_err
+                    .as_ref()
+                    .map(|v| v.as_str())
+                    .unwrap_or("Unknown");
+                if on_err_mapping == "Unknown" {
+                    execute_logic =
+                        format!("        {}.map_err(__USE_CASE__Error::Unknown)", call_expr);
+                } else {
+                    execute_logic = format!(
+                        "        {}.map_err(__USE_CASE__Error::{})",
+                        call_expr, on_err_mapping
+                    );
+                }
+            }
+        }
+    }
 
-#[derive(serde::Serialize)]
-pub struct __USE_CASE__Output {
-__OUTPUT_FIELDS__
-}
-
-pub enum __USE_CASE__Error {
-__ERROR_VARIANTS__
-}
-
-__TRAIT_DECL__
-
-__STRUCT_DECL__
-
-__IMPL_BLOCK__
-"#;
+    let template = include_str!("templates/applications_use_case.txt");
 
     let imports_joined = imports.join("\n");
     let skeleton = apply_template(
@@ -662,7 +818,10 @@ __IMPL_BLOCK__
             ("__TRAIT_DECL__", &trait_decl),
             ("__STRUCT_DECL__", &struct_decl),
             ("__IMPL_BLOCK__", &impl_block),
-            ("__PERMISSION_CHECK__", "        /* IA_PERMISSION_OR_LOGIC */"),
+            (
+                "__PERMISSION_CHECK__",
+                "        /* IA_PERMISSION_OR_LOGIC */",
+            ),
             ("__EXECUTE_LOGIC__", "        /* IA_LOGIC */"),
             ("__OUTPUT_TYPE__", &output_type),
             ("__USE_CASE__", &use_case.name),
@@ -711,7 +870,10 @@ fn generate_use_case(
 
     application_modules.push(module_name);
 
-    create_file(&file_path, &render_use_case_file(use_case, created_domains)?)
+    create_file(
+        &file_path,
+        &render_use_case_file(use_case, created_domains)?,
+    )
 }
 
 fn generate_application(
@@ -720,9 +882,10 @@ fn generate_application(
     created_domains: &CreatedDomains,
     application_modules: &mut Vec<String>,
 ) -> Result<(), String> {
-    application.use_cases.iter().try_for_each(|x| {
-        generate_use_case(path, x, created_domains, application_modules)
-    })
+    application
+        .use_cases
+        .iter()
+        .try_for_each(|x| generate_use_case(path, x, created_domains, application_modules))
 }
 
 pub fn generate_applications(
@@ -733,9 +896,9 @@ pub fn generate_applications(
     let mut application_modules = Vec::new();
 
     create_folder(&application_path(path))?;
-    applications
-        .iter()
-        .try_for_each(|x| generate_application(path, x, created_domains, &mut application_modules))?;
+    applications.iter().try_for_each(|x| {
+        generate_application(path, x, created_domains, &mut application_modules)
+    })?;
     create_file(
         &application_file_path(path),
         &render_module_exports(&application_modules),
