@@ -6,6 +6,7 @@ edition = "2024"
 [workspace]
 
 [dependencies]
+dotenvy = "0.15"
 heck = "0.5.0"
 reqwest = { version = "0.13.3", features = ["blocking", "json", "rustls"] }
 serde = { version = "1.0.228", features = ["derive"] }

@@ -9,7 +9,9 @@
             "name": "get_inventory",
             "use_case": {
               "name": "GetInventory",
-              "params": ["inventory_id"],
+              "params": [
+                "inventory_id"
+              ],
               "error_mapping": {
                 "NotFound": "NOT_FOUND",
                 "Forbidden": "FORBIDDEN",
@@ -23,7 +25,9 @@
             "name": "list_inventory_items",
             "use_case": {
               "name": "ListInventoryItems",
-              "params": ["inventory_id"],
+              "params": [
+                "inventory_id"
+              ],
               "error_mapping": {
                 "Forbidden": "FORBIDDEN",
                 "Unknown": "INTERNAL_SERVER_ERROR"
@@ -34,11 +38,15 @@
         ],
         "POST": [
           {
-            "path": "/{inventory_id:EntityId}/items/{item_id:EntityId}/{quantity:u32}",
+            "path": "/{inventory_id:EntityId}/items/{item_id:EntityId}/{quantity:i64}",
             "name": "add_item_to_inventory",
             "use_case": {
               "name": "AddItemToInventory",
-              "params": ["inventory_id", "item_id", "quantity"],
+              "params": [
+                "inventory_id",
+                "item_id",
+                "quantity"
+              ],
               "error_mapping": {
                 "Forbidden": "FORBIDDEN",
                 "Unknown": "INTERNAL_SERVER_ERROR"
@@ -49,11 +57,15 @@
         ],
         "PATCH": [
           {
-            "path": "/{inventory_id:EntityId}/equip/{item_id:EntityId}/{slot_index:u32}",
+            "path": "/{inventory_id:EntityId}/equip/{item_id:EntityId}/{slot_index:i64}",
             "name": "equip_item",
             "use_case": {
               "name": "EquipItem",
-              "params": ["inventory_id", "item_id", "slot_index"],
+              "params": [
+                "inventory_id",
+                "item_id",
+                "slot_index"
+              ],
               "error_mapping": {
                 "NotFound": "NOT_FOUND",
                 "Forbidden": "FORBIDDEN",
@@ -65,11 +77,15 @@
         ],
         "DELETE": [
           {
-            "path": "/{inventory_id:EntityId}/items/{item_id:EntityId}/{quantity:u32}",
+            "path": "/{inventory_id:EntityId}/items/{item_id:EntityId}/{quantity:i64}",
             "name": "remove_item_from_inventory",
             "use_case": {
               "name": "RemoveItemFromInventory",
-              "params": ["inventory_id", "item_id", "quantity"],
+              "params": [
+                "inventory_id",
+                "item_id",
+                "quantity"
+              ],
               "error_mapping": {
                 "NotFound": "NOT_FOUND",
                 "Forbidden": "FORBIDDEN",
@@ -87,16 +103,16 @@
       "PlayerInventory": {
         "id": "EntityId",
         "owner_id": "UserId",
-        "gold": "u64",
-        "capacity": "u32",
+        "gold": "i64",
+        "capacity": "i64",
         "updated_at": "String"
       },
       "InventorySlot": {
         "id": "EntityId",
         "inventory_id": "EntityId",
         "item_id": "EntityId",
-        "quantity": "u32",
-        "slot_index": "u32",
+        "quantity": "i64",
+        "slot_index": "i64",
         "equipped": "bool"
       },
       "EquipmentLoadout": {
@@ -108,8 +124,16 @@
       }
     },
     "permissions": {
-      "targets": ["inventory", "equipment"],
-      "actions": ["read", "create", "update", "delete"]
+      "targets": [
+        "inventory",
+        "equipment"
+      ],
+      "actions": [
+        "read",
+        "create",
+        "update",
+        "delete"
+      ]
     }
   },
   "applications": {
@@ -119,13 +143,23 @@
           "inventory_id": "EntityId"
         },
         "output": "PlayerInventory",
-        "errors": ["NotFound", "Forbidden"],
+        "errors": [
+          "NotFound",
+          "Forbidden"
+        ],
         "needs": {
           "permission": {
             "target": "inventory",
             "action": "read"
           },
           "storage": "PlayerInventory"
+        },
+        "returns": {
+          "target": "storage",
+          "method": "find_one",
+          "arg": "input.inventory_id",
+          "on_err": "Unknown",
+          "on_none": "NotFound"
         }
       },
       "ListInventoryItems": {
@@ -133,63 +167,108 @@
           "inventory_id": "EntityId"
         },
         "output": {
-          "slots": ["InventorySlot"]
+          "slots": [
+            "InventorySlot"
+          ]
         },
-        "errors": ["Forbidden"],
+        "errors": [
+          "Forbidden"
+        ],
         "needs": {
           "permission": {
             "target": "inventory",
             "action": "read"
           },
           "storage": "InventorySlot"
+        },
+        "returns": {
+          "target": "storage",
+          "method": "list",
+          "limit": 100,
+          "offset": 0,
+          "predicates": [
+            {
+              "field": "inventory_id",
+              "operator": "Equal",
+              "value": "input.inventory_id"
+            }
+          ],
+          "on_err": "Unknown"
         }
       },
       "AddItemToInventory": {
         "input": {
           "inventory_id": "EntityId",
           "item_id": "EntityId",
-          "quantity": "u32"
+          "quantity": "i64"
         },
         "output": "InventorySlot",
-        "errors": ["Forbidden"],
+        "errors": [
+          "Forbidden"
+        ],
         "needs": {
           "permission": {
             "target": "inventory",
             "action": "update"
           },
           "storage": "InventorySlot"
+        },
+        "ia": "I want you to add the item to the player's inventory only if the number of items in the inventory is less than 100",
+        "returns": {
+          "target": "storage",
+          "method": "create",
+          "arg": "output",
+          "on_err": "Unknown"
         }
       },
       "RemoveItemFromInventory": {
         "input": {
           "inventory_id": "EntityId",
           "item_id": "EntityId",
-          "quantity": "u32"
+          "quantity": "i64"
         },
         "output": "PlayerInventory",
-        "errors": ["NotFound", "Forbidden"],
+        "errors": [
+          "NotFound",
+          "Forbidden"
+        ],
         "needs": {
           "permission": {
             "target": "inventory",
             "action": "update"
           },
           "storage": "PlayerInventory"
+        },
+        "returns": {
+          "target": "storage",
+          "method": "update",
+          "arg": "output",
+          "on_err": "Unknown"
         }
       },
       "EquipItem": {
         "input": {
           "inventory_id": "EntityId",
           "item_id": "EntityId",
-          "slot_index": "u32"
+          "slot_index": "i64"
         },
         "output": "EquipmentLoadout",
-        "errors": ["NotFound", "Forbidden"],
+        "errors": [
+          "NotFound",
+          "Forbidden"
+        ],
         "needs": {
           "permission": {
             "target": "equipment",
             "action": "update"
           },
           "storage": "EquipmentLoadout"
+        },
+        "returns": {
+          "target": "storage",
+          "method": "update",
+          "arg": "output",
+          "on_err": "Unknown"
         }
       }
     }
@@ -203,8 +282,8 @@
             "fields": {
               "id": "Primary",
               "owner_id": "UserId",
-              "gold": "u64",
-              "capacity": "u32",
+              "gold": "i64",
+              "capacity": "i64",
               "updated_at": "String"
             }
           },
@@ -214,8 +293,8 @@
               "id": "Primary",
               "inventory_id": "EntityId",
               "item_id": "EntityId",
-              "quantity": "u32",
-              "slot_index": "u32",
+              "quantity": "i64",
+              "slot_index": "i64",
               "equipped": "bool"
             }
           },

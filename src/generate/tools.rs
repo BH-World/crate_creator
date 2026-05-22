@@ -3,7 +3,30 @@ pub fn create_folder(path: &str) -> Result<(), String> {
 }
 
 pub fn create_file(path: &str, content: &str) -> Result<(), String> {
-    std::fs::write(path, content).map_err(|e| format!("Error creating file: {}", e))
+    // Deduplicate only import-like and module-export lines (e.g. `use ...`,
+    // `pub use ...`, and crate-level `#![...]` attributes). This avoids
+    // removing repeated structural lines like `}` while still preventing
+    // duplicated imports caused by generation logic.
+    let mut seen_imports = std::collections::HashSet::new();
+    let mut out_lines = Vec::new();
+    for line in content.lines() {
+        let key = line.trim_end().to_string();
+        let is_import_like = key.starts_with("use ")
+            || key.starts_with("pub use ")
+            || key.starts_with("#![")
+            || key.starts_with("use crate::");
+
+        if is_import_like {
+            if seen_imports.contains(&key) {
+                continue;
+            }
+            seen_imports.insert(key.clone());
+        }
+        out_lines.push(line);
+    }
+
+    let final_content = out_lines.join("\n");
+    std::fs::write(path, final_content).map_err(|e| format!("Error creating file: {}", e))
 }
 
 pub fn apply_template(template: &str, replacements: &[(&str, &str)]) -> String {

@@ -99,6 +99,7 @@ fn gen_code(graph: CrateGraph) -> Result<(), String> {
 }
 
 fn main() {
+    dotenvy::dotenv().ok();
     let config = get_conf().unwrap_or_else(|e| {
         eprintln!("Error: {}", e);
         exit(1);
@@ -111,7 +112,7 @@ fn main() {
         eprintln!("Error: {}", e);
         exit(1);
     });
-    println!("Parsed graph: {:?}", graph);
+    // println!("Parsed graph: {:?}", graph);
     gen_code(graph).unwrap_or_else(|e| {
         eprintln!("Error: {}", e);
         exit(1);

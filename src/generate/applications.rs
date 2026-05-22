@@ -289,6 +289,24 @@ fn available_services(use_case: &ApplicationUseCase) -> String {
     services.join("\n")
 }
 
+fn available_domain_structures(created_domains: &CreatedDomains) -> String {
+    if created_domains.entities.is_empty() {
+        return "- no domain entities available".to_string();
+    }
+
+    let mut entities = created_domains
+        .entities
+        .values()
+        .map(describe_entity)
+        .collect::<Vec<_>>();
+    entities.sort();
+    entities
+        .into_iter()
+        .map(|entity| format!("- {}", entity.replace('\n', "\n  ")))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 fn indent_block(block: &str, indent: &str) -> String {
     block
         .lines()
@@ -309,6 +327,11 @@ fn build_ai_prompt(
     output_type: &str,
     skeleton: &str,
 ) -> String {
+    let function_signature = format!(
+        "async fn execute(&self, user: i64, input: {name}Input) -> Result<{output}, {name}Error>",
+        name = use_case.name,
+        output = output_type,
+    );
     let entity_context = storage_need(use_case)
         .and_then(|name| created_domains.entities.get(name))
         .map(describe_entity)
@@ -326,7 +349,7 @@ fn build_ai_prompt(
     };
 
     format!(
-        "You generate Rust code for a use case body. Return only the Rust statements that belong inside async fn execute(&self, user: i64, input: {name}Input) -> Result<{output}, {name}Error>. Do not return markdown, comments, or the function signature.\n\nMission:\n{mission}\n\nInputs:\n{inputs}\n\nOutputs:\n{outputs}\n\nNeeds:\n{needs}\n\nDeclared errors:\n{errors}\n\nAvailable services:\n{services}\n\nDomain context:\n{entity_context}\n\nConstraints:\n- Use only imports, structs, traits and services already available in the skeleton.\n- Map service/storage failures with .map_err({name}Error::Unknown)? unless a more specific generated error variant exists.\n- If a permission check is required, return {name}Error::Forbidden when permission is false.\n- If an item lookup can fail and {name}Error::NotFound exists, use it for the missing entity case.\n- The result must compile as the body of execute.\n\nSkeleton:\n{skeleton}\n",
+        "You generate Rust code for a use case body. Return only the Rust statements that belong inside the function below. Do not return markdown, comments, or the function signature.\n\nFunction to implement:\n{function_signature}\nExpected return type: Result<{output}, {name}Error>\n\nMission:\n{mission}\n\nInputs:\n{inputs}\n\nOutputs:\n{outputs}\n\nNeeds:\n{needs}\n\nDeclared errors:\n{errors}\n\nAvailable services:\n{services}\n\nAvailable domain structures:\n{domain_structures}\n\nPrimary domain context:\n{entity_context}\n\nConstraints:\n- Use only imports, structs, traits and services already available in the skeleton.\n- Prefer the generated input/output/error structs from the skeleton instead of inventing new types.\n- Use only the domain entities listed above when you need a storage entity or related methods.\n- Map service/storage failures with .map_err({name}Error::Unknown)? unless a more specific generated error variant exists.\n- If a permission check is required, return {name}Error::Forbidden when permission is false.\n- If an item lookup can fail and {name}Error::NotFound exists, use it for the missing entity case.\n- The result must compile as the body of execute.\n\nSkeleton:\n{skeleton}\n",
         name = use_case.name,
         output = output_type,
         mission = use_case.ia.as_deref().unwrap_or_default(),
@@ -335,8 +358,10 @@ fn build_ai_prompt(
         needs = format_needs(use_case),
         errors = errors,
         services = available_services(use_case),
+        domain_structures = available_domain_structures(created_domains),
         entity_context = entity_context,
         skeleton = skeleton,
+        function_signature = function_signature,
     )
 }
 
@@ -477,24 +502,26 @@ fn render_use_case_file(
         && storage_entity == "House";
 
     let mut imports = Vec::new();
-    let domain_imports = collect_domain_imports(use_case, effective_storage_entity.as_deref());
-    if !domain_imports.is_empty() {
-        imports.push(format!(
-            "use crate::domains::{{{}}};",
-            domain_imports.join(", ")
-        ));
+    // Collect domain-level symbols (entities and permission enums) and
+    // render them in a single `use crate::domains::{...};` line to avoid
+    // emitting multiple, potentially overlapping import statements.
+    let mut domain_symbols = collect_domain_imports(use_case, effective_storage_entity.as_deref())
+        .into_iter()
+        .collect::<std::collections::HashSet<String>>();
+
+    if has_permission {
+        domain_symbols.insert("DomainActionPermission".to_string());
+        domain_symbols.insert("DomainTargetPermission".to_string());
     }
-    if has_permission && uses_house {
-        imports.push(
-            "use crate::domains::{DomainActionPermission, DomainTargetPermission, House};"
-                .to_string(),
-        );
-    } else if has_permission {
-        imports.push(
-            "use crate::domains::{DomainActionPermission, DomainTargetPermission};".to_string(),
-        );
-    } else if uses_house {
-        imports.push("use crate::domains::House;".to_string());
+
+    if uses_house {
+        domain_symbols.insert("House".to_string());
+    }
+
+    if !domain_symbols.is_empty() {
+        let mut symbols = domain_symbols.into_iter().collect::<Vec<String>>();
+        symbols.sort();
+        imports.push(format!("use crate::domains::{{{}}};", symbols.join(", ")));
     }
 
     let mut common_imports = vec!["UseCase".to_string()];
@@ -726,15 +753,12 @@ fn render_use_case_file(
                     if let Some(on_none) = on_none_mapping {
                         execute_logic = format!(
                             "        {}{} .ok_or(__USE_CASE__Error::{} )",
-                            call_expr,
-                            map_err,
-                            on_none
+                            call_expr, map_err, on_none
                         );
                     } else {
                         execute_logic = format!(
                             "        {}{} .ok_or(__USE_CASE__Error::NotFound)",
-                            call_expr,
-                            map_err
+                            call_expr, map_err
                         );
                     }
                 } else {

@@ -107,6 +107,21 @@
                 "needs": {
                     "storage": "House"
                 }
+                    ,
+                    "returns": {
+                        "target": "storage",
+                        "method": "list",
+                        "limit": 100,
+                        "offset": 0,
+                        "predicates": [
+                            {
+                                "field": "owner_id",
+                                "operator": "Equal",
+                                "value": "input.user_id"
+                            }
+                        ],
+                        "on_err": "Unknown"
+                    }
             },
             "GetHouse": {
                 "output": "House",
@@ -117,6 +132,14 @@
                         "action": "read"
                     },
                     "storage": "House"
+                }
+                ,
+                "returns": {
+                    "target": "storage",
+                    "method": "find_one",
+                    "arg": "input.id",
+                    "on_err": "Unknown",
+                    "on_none": "NotFound"
                 }
             },
             "CreateHouse": {
@@ -133,6 +156,13 @@
                     },
                     "storage": "House"
                 }
+                ,
+                "returns": {
+                    "target": "storage",
+                    "method": "create",
+                    "arg": "output",
+                    "on_err": "Unknown"
+                }
             },
             "UpdateHouse": {
                 "input": {
@@ -147,6 +177,13 @@
                     },
                     "storage": "House"
                 }
+                ,
+                "returns": {
+                    "target": "storage",
+                    "method": "update",
+                    "arg": "output",
+                    "on_err": "Unknown"
+                }
             },
             "DeleteHouse": {
                 "input": {
@@ -160,7 +197,13 @@
                         "action": "delete"
                     }
                 },
-                "storage": "House"
+                "storage": "House",
+                "returns": {
+                    "target": "storage",
+                    "method": "delete",
+                    "arg": "input.id",
+                    "on_err": "Unknown"
+                }
             }
         }
     },
