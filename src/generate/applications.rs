@@ -3,7 +3,7 @@ use crate::{
     generate::domains::{CreatedDomainEntity, CreatedDomains},
     generate::tools::{apply_template, create_file, create_folder, render_module_exports},
     parse::applications::{
-        ApplicationNeeds, ApplicationUseCase, CrateApplication, IOKind, ReturnCall,
+        ApplicationNeeds, ApplicationUseCase, CrateApplication, IOKind, ReturnCall, ReturnArg,
     },
 };
 use heck::{ToSnakeCase, ToUpperCamelCase};
@@ -307,6 +307,57 @@ fn available_domain_structures(created_domains: &CreatedDomains) -> String {
         .join("\n")
 }
 
+fn render_constructor_call(
+    storage_entity: &str,
+    arg_map: &std::collections::HashMap<String, String>,
+    created_domains: &CreatedDomains,
+) -> Result<String, String> {
+    let entity = created_domains.entities.get(storage_entity).ok_or_else(|| {
+        format!(
+            "Use case references unknown storage entity '{}' while building constructor args",
+            storage_entity
+        )
+    })?;
+
+    let mut args = Vec::new();
+    for (field_name, field_type) in &entity.fields {
+        if let Some(expr) = arg_map.get(field_name) {
+            args.push(expr.clone());
+            continue;
+        }
+
+        if field_name == "id" && field_type == "EntityId" {
+            args.push("EntityId::default()".to_string());
+            continue;
+        }
+
+        return Err(format!(
+            "Use case mapping for '{}' is missing required field '{}' to build {}::new(...)",
+            storage_entity, field_name, storage_entity
+        ));
+    }
+
+    Ok(format!("{}::new({})", storage_entity, args.join(", ")))
+}
+
+fn render_storage_arg(
+    storage_entity: &str,
+    arg: &ReturnArg,
+    created_domains: &CreatedDomains,
+) -> Result<String, String> {
+    match arg {
+        ReturnArg::Expr(expr) => Ok(expr.clone()),
+        ReturnArg::Mapping(map) => render_constructor_call(storage_entity, map, created_domains),
+        ReturnArg::Args(args) => {
+            let rendered = args
+                .iter()
+                .map(|item| render_storage_arg(storage_entity, item, created_domains))
+                .collect::<Result<Vec<String>, String>>()?;
+            Ok(rendered.join(", "))
+        }
+    }
+}
+
 fn indent_block(block: &str, indent: &str) -> String {
     block
         .lines()
@@ -328,7 +379,7 @@ fn build_ai_prompt(
     skeleton: &str,
 ) -> String {
     let function_signature = format!(
-        "async fn execute(&self, user: i64, input: {name}Input) -> Result<{output}, {name}Error>",
+        "async fn execute(&self, user: EntityId, input: {name}Input) -> Result<{output}, {name}Error>",
         name = use_case.name,
         output = output_type,
     );
@@ -464,14 +515,12 @@ fn render_use_case_file(
     } else {
         "()".to_string()
     };
-    let uses_house = domain_types.iter().any(|t| t == "House")
-        || output_type == "House"
-        || storage_entity == "House";
-    let uses_entity_id = has_entity_id_input
-        || (permission_need(use_case)
-            .map(|(_, action)| action == "create")
-            .unwrap_or(false)
-            && storage_entity == "House");
+    let storage_entity_has_entity_id = created_domains
+        .entities
+        .get(storage_entity)
+        .map(|entity| entity.fields.iter().any(|(field, _)| field == "id"))
+        .unwrap_or(false);
+    let uses_entity_id = has_entity_id_input || storage_entity_has_entity_id;
     let uses_user_id = domain_types.iter().any(|t| t == "UserId");
     let has_permission = permission_need(use_case).is_some();
     let mut has_storage = effective_storage_entity.is_some();
@@ -482,7 +531,7 @@ fn render_use_case_file(
             {
                 has_storage = true;
             }
-            ReturnCall::StorageCall { .. } => {
+                ReturnCall::StorageCall { .. } => {
                 has_storage = true;
             }
             _ => {}
@@ -496,10 +545,6 @@ fn render_use_case_file(
             use_case.name
         ));
     }
-    let needs_named_entity = permission_need(use_case)
-        .map(|(_, action)| action == "update")
-        .unwrap_or(false)
-        && storage_entity == "House";
 
     let mut imports = Vec::new();
     // Collect domain-level symbols (entities and permission enums) and
@@ -512,10 +557,6 @@ fn render_use_case_file(
     if has_permission {
         domain_symbols.insert("DomainActionPermission".to_string());
         domain_symbols.insert("DomainTargetPermission".to_string());
-    }
-
-    if uses_house {
-        domain_symbols.insert("House".to_string());
     }
 
     if !domain_symbols.is_empty() {
@@ -550,9 +591,6 @@ fn render_use_case_file(
     }
     if uses_user_id {
         imports.push("use user::UserId;".to_string());
-    }
-    if needs_named_entity {
-        imports.push("use common::NamedEntity;".to_string());
     }
 
     let trait_decl = format!(
@@ -589,17 +627,6 @@ fn render_use_case_file(
                 "        self.storage\n            .delete(input.{id_field})\n            .await\n            .map_err(__USE_CASE__Error::Unknown)",
                 id_field = id_field
             )
-        } else if action == "create" && storage_entity == "House" {
-            "        let data = House::new(input.owner_id, EntityId::default(), input.name);\n        self.storage\n            .save_one(data)\n            .await\n            .map_err(__USE_CASE__Error::Unknown)"
-                .to_string()
-        } else if action == "update" && has_entity_id_input && storage_entity == "House" {
-            let id_field = explicit_entity_id_input
-                .clone()
-                .unwrap_or_else(|| "id".to_string());
-            format!(
-                "        let existing = self\n            .storage\n            .find_one(input.{id_field})\n            .await\n            .map_err(__USE_CASE__Error::Unknown)?\n            .ok_or(__USE_CASE__Error::NotFound)?;\n\n        let updated = House::new(\n            existing.owner_id(),\n            input.{id_field},\n            input\n                .name\n                .unwrap_or_else(|| existing.name().to_string()),\n        );\n\n        self.storage\n            .update_one(input.{id_field}, updated)\n            .await\n            .map_err(__USE_CASE__Error::Unknown)",
-                id_field = id_field
-            )
         } else {
             format!(
                 "        Err(__USE_CASE__Error::Unknown(\"unsupported use case configuration: {}\".to_string()))",
@@ -608,13 +635,13 @@ fn render_use_case_file(
         };
 
         let impl_block = format!(
-            "impl<S, P> __USE_CASE__UseCase<S, P>\nwhere\n    S: Storage<{}> + Send + Sync,\n    P: PermissionServiceTrait<DomainTargetPermission, DomainActionPermission> + Send + Sync\n{{\n    pub fn new(storage: S, permission_service: P) -> Self {{\n        Self {{\n            storage,\n            permission_service,\n        }}\n    }}\n}}\n\nimpl<S, P> UseCase<__USE_CASE__Input, __OUTPUT_TYPE__, __USE_CASE__Error> for __USE_CASE__UseCase<S, P>\nwhere\n    S: Storage<{}> + Send + Sync,\n    P: PermissionServiceTrait<DomainTargetPermission, DomainActionPermission> + Send + Sync\n{{\n    async fn execute(&self, user: i64, input: __USE_CASE__Input) -> Result<__OUTPUT_TYPE__, __USE_CASE__Error> {{\n__PERMISSION_CHECK__\n__EXECUTE_LOGIC__\n    }}\n}}",
+            "impl<S, P> __USE_CASE__UseCase<S, P>\nwhere\n    S: Storage<{}> + Send + Sync,\n    P: PermissionServiceTrait<DomainTargetPermission, DomainActionPermission> + Send + Sync\n{{\n    pub fn new(storage: S, permission_service: P) -> Self {{\n        Self {{\n            storage,\n            permission_service,\n        }}\n    }}\n}}\n\nimpl<S, P> UseCase<__USE_CASE__Input, __OUTPUT_TYPE__, __USE_CASE__Error> for __USE_CASE__UseCase<S, P>\nwhere\n    S: Storage<{}> + Send + Sync,\n    P: PermissionServiceTrait<DomainTargetPermission, DomainActionPermission> + Send + Sync\n{{\n    async fn execute(&self, user: EntityId, input: __USE_CASE__Input) -> Result<__OUTPUT_TYPE__, __USE_CASE__Error> {{\n__PERMISSION_CHECK__\n__EXECUTE_LOGIC__\n    }}\n}}",
             storage_entity, storage_entity
         );
 
         let user_name = "user";
         let input_name = "input";
-        let impl_block = impl_block.replace("user: i64", &format!("{}: i64", user_name));
+        let impl_block = impl_block.replace("user: EntityId", &format!("{}: i64", user_name));
         let impl_block = impl_block.replace(
             "input: __USE_CASE__Input",
             &format!("{}: __USE_CASE__Input", input_name),
@@ -630,20 +657,13 @@ fn render_use_case_file(
             execute_logic,
         )
     } else if has_storage {
-        let execute_logic = if use_case.name.to_snake_case().starts_with("list_")
-            && storage_entity == "House"
-        {
-            "        let query = StorageListQuery {\n            limit: 100,\n            offset: 0,\n            predicates: vec![StoragePredicate {\n                field: \"owner_id\".to_string(),\n                operator: StoragePredicateOperator::Eq,\n                value: user.to_string(),\n            }],\n        };\n\n        let houses = self\n            .storage\n            .list(query)\n            .await\n            .map_err(__USE_CASE__Error::Unknown)?;\n\n        Ok(__USE_CASE__Output { houses })"
-                .to_string()
-        } else {
-            format!(
-                "        Err(__USE_CASE__Error::Unknown(\"unsupported use case configuration: {}\".to_string()))",
-                use_case.name
-            )
-        };
+        let execute_logic = format!(
+            "        Err(__USE_CASE__Error::Unknown(\"unsupported use case configuration: {}\".to_string()))",
+            use_case.name
+        );
 
         let impl_block = format!(
-            "impl<S> __USE_CASE__UseCase<S>\nwhere\n    S: Storage<{}> + Send + Sync\n{{\n    pub fn new(storage: S) -> Self {{\n        Self {{ storage }}\n    }}\n}}\n\nimpl<S> UseCase<__USE_CASE__Input, __OUTPUT_TYPE__, __USE_CASE__Error> for __USE_CASE__UseCase<S>\nwhere\n    S: Storage<{}> + Send + Sync\n{{\n    async fn execute(&self, user: i64, input: __USE_CASE__Input) -> Result<__OUTPUT_TYPE__, __USE_CASE__Error> {{\n__PERMISSION_CHECK__\n__EXECUTE_LOGIC__\n    }}\n}}",
+            "impl<S> __USE_CASE__UseCase<S>\nwhere\n    S: Storage<{}> + Send + Sync\n{{\n    pub fn new(storage: S) -> Self {{\n        Self {{ storage }}\n    }}\n}}\n\nimpl<S> UseCase<__USE_CASE__Input, __OUTPUT_TYPE__, __USE_CASE__Error> for __USE_CASE__UseCase<S>\nwhere\n    S: Storage<{}> + Send + Sync\n{{\n    async fn execute(&self, user: EntityId, input: __USE_CASE__Input) -> Result<__OUTPUT_TYPE__, __USE_CASE__Error> {{\n__PERMISSION_CHECK__\n__EXECUTE_LOGIC__\n    }}\n}}",
             storage_entity, storage_entity
         );
 
@@ -661,7 +681,7 @@ fn render_use_case_file(
             execute_logic,
         )
     } else {
-        let impl_block = "impl __USE_CASE__UseCase {\n    pub fn new() -> Self {\n        Self\n    }\n}\n\nimpl UseCase<__USE_CASE__Input, __OUTPUT_TYPE__, __USE_CASE__Error> for __USE_CASE__UseCase {\n    async fn execute(&self, user: i64, input: __USE_CASE__Input) -> Result<__OUTPUT_TYPE__, __USE_CASE__Error> {\n__PERMISSION_CHECK__\n__EXECUTE_LOGIC__\n    }\n}".to_string();
+        let impl_block = "impl __USE_CASE__UseCase {\n    pub fn new() -> Self {\n        Self\n    }\n}\n\nimpl UseCase<__USE_CASE__Input, __OUTPUT_TYPE__, __USE_CASE__Error> for __USE_CASE__UseCase {\n    async fn execute(&self, user: EntityId, input: __USE_CASE__Input) -> Result<__OUTPUT_TYPE__, __USE_CASE__Error> {\n__PERMISSION_CHECK__\n__EXECUTE_LOGIC__\n    }\n}".to_string();
 
         (
             "pub struct __USE_CASE__UseCase;".to_string(),
@@ -693,15 +713,43 @@ fn render_use_case_file(
                 arg,
             } => {
                 // Build call expression
-                let mut call_expr = String::new();
-                if method == "find_one" {
+                let mut call_expr = if method == "find_one" {
                     let a = arg.as_ref().ok_or_else(|| {
                         format!(
                             "Use case '{}' returns.storage.find_one requires 'arg'",
                             use_case.name
                         )
                     })?;
-                    call_expr = format!("self.storage.find_one({})", a);
+                    let rendered = render_storage_arg(storage_entity, a, created_domains)?;
+                    format!("self.storage.find_one({})", rendered)
+                } else if method == "update_one" {
+                    let a = arg.as_ref().ok_or_else(|| {
+                        format!(
+                            "Use case '{}' returns.storage.update_one requires 'arg'",
+                            use_case.name
+                        )
+                    })?;
+                    match a {
+                        ReturnArg::Args(items) if items.len() == 2 => {
+                            let id_expr = render_storage_arg(storage_entity, &items[0], created_domains)?;
+                            let data_expr = render_storage_arg(storage_entity, &items[1], created_domains)?;
+                            format!("self.storage.update_one({}, {})", id_expr, data_expr)
+                        }
+                        ReturnArg::Args(items) => {
+                            return Err(format!(
+                                "Use case '{}' returns.storage.update_one requires exactly 2 args, got {}",
+                                use_case.name,
+                                items.len()
+                            ));
+                        }
+                        other => {
+                            return Err(format!(
+                                "Use case '{}' returns.storage.update_one requires an array arg, got {:?}",
+                                use_case.name,
+                                other
+                            ));
+                        }
+                    }
                 } else if method == "list" {
                     let lim = limit.unwrap_or(100);
                     let off = offset.unwrap_or(0);
@@ -714,24 +762,25 @@ fn render_use_case_file(
                         String::new()
                     };
                     if preds.is_empty() {
-                        call_expr = format!(
+                        format!(
                             "self.storage.list(StorageListQuery {{ limit: {}, offset: {}, predicates: vec![] }})",
                             lim, off
-                        );
+                        )
                     } else {
-                        call_expr = format!(
+                        format!(
                             "self.storage.list(StorageListQuery {{ limit: {}, offset: {}, predicates: vec![{}] }})",
                             lim, off, preds
-                        );
+                        )
                     }
                 } else {
                     // generic storage method with optional arg(s)
                     if let Some(a) = arg {
-                        call_expr = format!("self.storage.{}({})", method, a);
+                        let rendered = render_storage_arg(storage_entity, a, created_domains)?;
+                        format!("self.storage.{}({})", method, rendered)
                     } else {
-                        call_expr = format!("self.storage.{}()", method);
+                        format!("self.storage.{}()", method)
                     }
-                }
+                };
                 if !call_expr.contains(".await") {
                     call_expr = format!("{}.await", call_expr);
                 }

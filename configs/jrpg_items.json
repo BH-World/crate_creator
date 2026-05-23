@@ -12,7 +12,8 @@
                             "error_mapping": {
                                 "Unknown": "INTERNAL_SERVER_ERROR"
                             }
-                        }
+                        },
+                        "auth": "jwt"
                     },
                     {
                         "path": "/{id:EntityId}",
@@ -26,7 +27,8 @@
                                 "NotFound": "NOT_FOUND",
                                 "Unknown": "INTERNAL_SERVER_ERROR"
                             }
-                        }
+                        },
+                        "auth": "jwt"
                     },
                     {
                         "path": "/search/{query:String}",
@@ -39,17 +41,39 @@
                             "error_mapping": {
                                 "Unknown": "INTERNAL_SERVER_ERROR"
                             }
-                        }
+                        },
+                        "auth": "jwt"
                     },
                     {
-                        "path": "/loot-tables",
-                        "name": "list_loot_tables",
+                        "path": "/inventories/{inventory_id:EntityId}/instances",
+                        "name": "list_item_instances",
                         "use_case": {
-                            "name": "ListLootTables",
+                            "name": "ListItemInstances",
+                            "params": [
+                                "inventory_id"
+                            ],
                             "error_mapping": {
+                                "Forbidden": "FORBIDDEN",
                                 "Unknown": "INTERNAL_SERVER_ERROR"
                             }
-                        }
+                        },
+                        "auth": "jwt"
+                    },
+                    {
+                        "path": "/instances/{id:EntityId}",
+                        "name": "get_item_instance",
+                        "use_case": {
+                            "name": "GetItemInstance",
+                            "params": [
+                                "id"
+                            ],
+                            "error_mapping": {
+                                "NotFound": "NOT_FOUND",
+                                "Forbidden": "FORBIDDEN",
+                                "Unknown": "INTERNAL_SERVER_ERROR"
+                            }
+                        },
+                        "auth": "jwt"
                     },
                     {
                         "path": "/recipes/{id:EntityId}",
@@ -63,7 +87,188 @@
                                 "NotFound": "NOT_FOUND",
                                 "Unknown": "INTERNAL_SERVER_ERROR"
                             }
-                        }
+                        },
+                        "auth": "jwt"
+                    }
+                ],
+                "POST": [
+                    {
+                        "path": "/",
+                        "name": "create_item",
+                        "use_case": {
+                            "name": "CreateItem",
+                            "body": {
+                                "name": "String",
+                                "item_type": "String",
+                                "rarity": "String",
+                                "description": "String",
+                                "equipment_slot": "String",
+                                "damage_type": "String",
+                                "consumable_effect": "String",
+                                "stackable": "bool",
+                                "max_stack": "i64",
+                                "sell_price": "i64",
+                                "min_attack": "i64",
+                                "max_attack": "i64",
+                                "min_defense": "i64",
+                                "max_defense": "i64",
+                                "min_magic_attack": "i64",
+                                "max_magic_attack": "i64",
+                                "min_hp": "i64",
+                                "max_hp": "i64",
+                                "min_speed": "i64",
+                                "max_speed": "i64"
+                            },
+                            "error_mapping": {
+                                "Forbidden": "FORBIDDEN",
+                                "Unknown": "INTERNAL_SERVER_ERROR"
+                            }
+                        },
+                        "auth": "jwt"
+                    },
+                    {
+                        "path": "/inventories/{inventory_id:EntityId}/instances",
+                        "name": "create_item_instance",
+                        "use_case": {
+                            "name": "CreateItemInstance",
+                            "params": [
+                                "inventory_id"
+                            ],
+                            "body": {
+                                "item_id": "EntityId",
+                                "owner_id": "UserId",
+                                "quantity": "i64",
+                                "item_type": "String",
+                                "rarity": "String",
+                                "stackable": "bool",
+                                "max_stack": "i64",
+                                "sell_price": "i64",
+                                "equipment_slot": "String",
+                                "damage_type": "String",
+                                "consumable_effect": "String",
+                                "min_attack": "i64",
+                                "max_attack": "i64",
+                                "min_defense": "i64",
+                                "max_defense": "i64",
+                                "min_magic_attack": "i64",
+                                "max_magic_attack": "i64",
+                                "min_hp": "i64",
+                                "max_hp": "i64",
+                                "min_speed": "i64",
+                                "max_speed": "i64"
+                            },
+                            "error_mapping": {
+                                "Forbidden": "FORBIDDEN",
+                                "Unknown": "INTERNAL_SERVER_ERROR"
+                            },
+                            "ia": "Build a new ItemInstance from the provided blueprint fields. Roll each stat uniformly between its min and max inclusive, using only the standard library if you need a lightweight pseudo-random source. If stackable is false, force quantity to 1. Persist the instance and return the saved entity. Do not add new dependencies."
+                        },
+                        "auth": "jwt"
+                    }
+                ],
+                "PATCH": [
+                    {
+                        "path": "/{id:EntityId}",
+                        "name": "update_item",
+                        "use_case": {
+                            "name": "UpdateItem",
+                            "params": [
+                                "id"
+                            ],
+                            "body": {
+                                "name": "String",
+                                "item_type": "String",
+                                "rarity": "String",
+                                "description": "String",
+                                "equipment_slot": "String",
+                                "damage_type": "String",
+                                "consumable_effect": "String",
+                                "stackable": "bool",
+                                "max_stack": "i64",
+                                "sell_price": "i64",
+                                "min_attack": "i64",
+                                "max_attack": "i64",
+                                "min_defense": "i64",
+                                "max_defense": "i64",
+                                "min_magic_attack": "i64",
+                                "max_magic_attack": "i64",
+                                "min_hp": "i64",
+                                "max_hp": "i64",
+                                "min_speed": "i64",
+                                "max_speed": "i64"
+                            },
+                            "error_mapping": {
+                                "NotFound": "NOT_FOUND",
+                                "Forbidden": "FORBIDDEN",
+                                "Unknown": "INTERNAL_SERVER_ERROR"
+                            }
+                        },
+                        "auth": "jwt"
+                    },
+                    {
+                        "path": "/instances/{id:EntityId}",
+                        "name": "update_item_instance",
+                        "use_case": {
+                            "name": "UpdateItemInstance",
+                            "params": [
+                                "id"
+                            ],
+                            "body": {
+                                "item_id": "EntityId",
+                                "inventory_id": "EntityId",
+                                "owner_id": "UserId",
+                                "quantity": "i64",
+                                "attack": "i64",
+                                "defense": "i64",
+                                "magic_attack": "i64",
+                                "hp": "i64",
+                                "speed": "i64",
+                                "quality": "i64",
+                                "durability": "i64",
+                                "equipped": "bool",
+                                "rolled_at": "String"
+                            },
+                            "error_mapping": {
+                                "NotFound": "NOT_FOUND",
+                                "Forbidden": "FORBIDDEN",
+                                "Unknown": "INTERNAL_SERVER_ERROR"
+                            }
+                        },
+                        "auth": "jwt"
+                    }
+                ],
+                "DELETE": [
+                    {
+                        "path": "/{id:EntityId}",
+                        "name": "delete_item",
+                        "use_case": {
+                            "name": "DeleteItem",
+                            "params": [
+                                "id"
+                            ],
+                            "error_mapping": {
+                                "NotFound": "NOT_FOUND",
+                                "Forbidden": "FORBIDDEN",
+                                "Unknown": "INTERNAL_SERVER_ERROR"
+                            }
+                        },
+                        "auth": "jwt"
+                    },
+                    {
+                        "path": "/instances/{id:EntityId}",
+                        "name": "delete_item_instance",
+                        "use_case": {
+                            "name": "DeleteItemInstance",
+                            "params": [
+                                "id"
+                            ],
+                            "error_mapping": {
+                                "NotFound": "NOT_FOUND",
+                                "Forbidden": "FORBIDDEN",
+                                "Unknown": "INTERNAL_SERVER_ERROR"
+                            }
+                        },
+                        "auth": "jwt"
                     }
                 ]
             }
@@ -74,17 +279,41 @@
             "Item": {
                 "id": "EntityId",
                 "name": "String",
-                "category": "String",
+                "item_type": "String",
                 "rarity": "String",
+                "description": "String",
+                "equipment_slot": "String",
+                "damage_type": "String",
+                "consumable_effect": "String",
                 "stackable": "bool",
                 "max_stack": "i64",
-                "sell_price": "i64"
+                "sell_price": "i64",
+                "min_attack": "i64",
+                "max_attack": "i64",
+                "min_defense": "i64",
+                "max_defense": "i64",
+                "min_magic_attack": "i64",
+                "max_magic_attack": "i64",
+                "min_hp": "i64",
+                "max_hp": "i64",
+                "min_speed": "i64",
+                "max_speed": "i64"
             },
-            "LootTable": {
+            "ItemInstance": {
                 "id": "EntityId",
-                "name": "String",
-                "source": "String",
-                "description": "String"
+                "item_id": "EntityId",
+                "inventory_id": "EntityId",
+                "owner_id": "UserId",
+                "quantity": "i64",
+                "attack": "i64",
+                "defense": "i64",
+                "magic_attack": "i64",
+                "hp": "i64",
+                "speed": "i64",
+                "quality": "i64",
+                "durability": "i64",
+                "equipped": "bool",
+                "rolled_at": "String"
             },
             "Recipe": {
                 "id": "EntityId",
@@ -97,8 +326,8 @@
         "permissions": {
             "targets": [
                 "items",
-                "recipes",
-                "loot_tables"
+                "item_instances",
+                "recipes"
             ],
             "actions": [
                 "read",
@@ -117,9 +346,14 @@
                     ]
                 },
                 "errors": [
-                    "Unknown"
+                    "Unknown",
+                    "Forbidden"
                 ],
                 "needs": {
+                    "permission": {
+                        "target": "items",
+                        "action": "read"
+                    },
                     "storage": "Item"
                 },
                 "returns": {
@@ -137,9 +371,14 @@
                 },
                 "output": "Item",
                 "errors": [
-                    "NotFound"
+                    "NotFound",
+                    "Forbidden"
                 ],
                 "needs": {
+                    "permission": {
+                        "target": "items",
+                        "action": "read"
+                    },
                     "storage": "Item"
                 },
                 "returns": {
@@ -160,9 +399,14 @@
                     ]
                 },
                 "errors": [
+                    "Forbidden",
                     "Unknown"
                 ],
                 "needs": {
+                    "permission": {
+                        "target": "items",
+                        "action": "read"
+                    },
                     "storage": "Item"
                 },
                 "returns": {
@@ -180,24 +424,350 @@
                     "on_err": "Unknown"
                 }
             },
-            "ListLootTables": {
+            "CreateItem": {
+                "output": "Item",
+                "input": {
+                    "name": "String",
+                    "item_type": "String",
+                    "rarity": "String",
+                    "description": "String",
+                    "equipment_slot": "String",
+                    "damage_type": "String",
+                    "consumable_effect": "String",
+                    "stackable": "bool",
+                    "max_stack": "i64",
+                    "sell_price": "i64",
+                    "min_attack": "i64",
+                    "max_attack": "i64",
+                    "min_defense": "i64",
+                    "max_defense": "i64",
+                    "min_magic_attack": "i64",
+                    "max_magic_attack": "i64",
+                    "min_hp": "i64",
+                    "max_hp": "i64",
+                    "min_speed": "i64",
+                    "max_speed": "i64"
+                },
+                "errors": [
+                    "Forbidden"
+                ],
+                "needs": {
+                    "permission": {
+                        "target": "items",
+                        "action": "create"
+                    },
+                    "storage": "Item"
+                },
+                "returns": {
+                    "target": "storage",
+                    "method": "save_one",
+                    "arg": {
+                        "name": "input.name",
+                        "item_type": "input.item_type",
+                        "rarity": "input.rarity",
+                        "description": "input.description",
+                        "equipment_slot": "input.equipment_slot",
+                        "damage_type": "input.damage_type",
+                        "consumable_effect": "input.consumable_effect",
+                        "stackable": "input.stackable",
+                        "max_stack": "input.max_stack",
+                        "sell_price": "input.sell_price",
+                        "min_attack": "input.min_attack",
+                        "max_attack": "input.max_attack",
+                        "min_defense": "input.min_defense",
+                        "max_defense": "input.max_defense",
+                        "min_magic_attack": "input.min_magic_attack",
+                        "max_magic_attack": "input.max_magic_attack",
+                        "min_hp": "input.min_hp",
+                        "max_hp": "input.max_hp",
+                        "min_speed": "input.min_speed",
+                        "max_speed": "input.max_speed"
+                    },
+                    "on_err": "Unknown"
+                }
+            },
+            "UpdateItem": {
+                "input": {
+                    "id": "EntityId",
+                    "name": "String",
+                    "item_type": "String",
+                    "rarity": "String",
+                    "description": "String",
+                    "equipment_slot": "String",
+                    "damage_type": "String",
+                    "consumable_effect": "String",
+                    "stackable": "bool",
+                    "max_stack": "i64",
+                    "sell_price": "i64",
+                    "min_attack": "i64",
+                    "max_attack": "i64",
+                    "min_defense": "i64",
+                    "max_defense": "i64",
+                    "min_magic_attack": "i64",
+                    "max_magic_attack": "i64",
+                    "min_hp": "i64",
+                    "max_hp": "i64",
+                    "min_speed": "i64",
+                    "max_speed": "i64"
+                },
+                "output": "Item",
+                "errors": [
+                    "NotFound",
+                    "Forbidden"
+                ],
+                "needs": {
+                    "permission": {
+                        "target": "items",
+                        "action": "update"
+                    },
+                    "storage": "Item"
+                },
+                "returns": {
+                    "target": "storage",
+                    "method": "update_one",
+                    "arg": [
+                        "input.id",
+                        {
+                            "id": "input.id",
+                            "name": "input.name",
+                            "item_type": "input.item_type",
+                            "rarity": "input.rarity",
+                            "description": "input.description",
+                            "equipment_slot": "input.equipment_slot",
+                            "damage_type": "input.damage_type",
+                            "consumable_effect": "input.consumable_effect",
+                            "stackable": "input.stackable",
+                            "max_stack": "input.max_stack",
+                            "sell_price": "input.sell_price",
+                            "min_attack": "input.min_attack",
+                            "max_attack": "input.max_attack",
+                            "min_defense": "input.min_defense",
+                            "max_defense": "input.max_defense",
+                            "min_magic_attack": "input.min_magic_attack",
+                            "max_magic_attack": "input.max_magic_attack",
+                            "min_hp": "input.min_hp",
+                            "max_hp": "input.max_hp",
+                            "min_speed": "input.min_speed",
+                            "max_speed": "input.max_speed"
+                        }
+                    ],
+                    "on_err": "Unknown"
+                }
+            },
+            "DeleteItem": {
+                "input": {
+                    "id": "EntityId"
+                },
+                "output": "Item",
+                "errors": [
+                    "NotFound",
+                    "Forbidden"
+                ],
+                "needs": {
+                    "permission": {
+                        "target": "items",
+                        "action": "delete"
+                    },
+                    "storage": "Item"
+                },
+                "returns": {
+                    "target": "storage",
+                    "method": "delete",
+                    "arg": "input.id",
+                    "on_err": "Unknown"
+                }
+            },
+            "ListItemInstances": {
+                "input": {
+                    "inventory_id": "EntityId"
+                },
                 "output": {
-                    "loot_tables": [
-                        "LootTable"
+                    "item_instances": [
+                        "ItemInstance"
                     ]
                 },
                 "errors": [
-                    "Unknown"
+                    "Forbidden"
                 ],
                 "needs": {
-                    "storage": "LootTable"
+                    "permission": {
+                        "target": "item_instances",
+                        "action": "read"
+                    },
+                    "storage": "ItemInstance"
                 },
                 "returns": {
                     "target": "storage",
                     "method": "list",
                     "limit": 100,
                     "offset": 0,
-                    "predicates": [],
+                    "predicates": [
+                        {
+                            "field": "inventory_id",
+                            "operator": "Eq",
+                            "value": "input.inventory_id"
+                        }
+                    ],
+                    "on_err": "Unknown"
+                }
+            },
+            "GetItemInstance": {
+                "input": {
+                    "id": "EntityId"
+                },
+                "output": "ItemInstance",
+                "errors": [
+                    "NotFound",
+                    "Forbidden"
+                ],
+                "needs": {
+                    "permission": {
+                        "target": "item_instances",
+                        "action": "read"
+                    },
+                    "storage": "ItemInstance"
+                },
+                "returns": {
+                    "target": "storage",
+                    "method": "find_one",
+                    "arg": "input.id",
+                    "on_err": "Unknown",
+                    "on_none": "NotFound"
+                }
+            },
+            "CreateItemInstance": {
+                "input": {
+                    "inventory_id": "EntityId",
+                    "item_id": "EntityId",
+                    "owner_id": "UserId",
+                    "quantity": "i64",
+                    "item_type": "String",
+                    "rarity": "String",
+                    "stackable": "bool",
+                    "max_stack": "i64",
+                    "sell_price": "i64",
+                    "equipment_slot": "String",
+                    "damage_type": "String",
+                    "consumable_effect": "String",
+                    "min_attack": "i64",
+                    "max_attack": "i64",
+                    "min_defense": "i64",
+                    "max_defense": "i64",
+                    "min_magic_attack": "i64",
+                    "max_magic_attack": "i64",
+                    "min_hp": "i64",
+                    "max_hp": "i64",
+                    "min_speed": "i64",
+                    "max_speed": "i64"
+                },
+                "output": "ItemInstance",
+                "errors": [
+                    "Forbidden"
+                ],
+                "needs": {
+                    "permission": {
+                        "target": "item_instances",
+                        "action": "create"
+                    },
+                    "storage": "ItemInstance"
+                },
+                "ia": "Build a new ItemInstance from the provided blueprint fields. Roll each stat uniformly between its min and max inclusive, using only the standard library if you need a lightweight pseudo-random source. If stackable is false, force quantity to 1. Persist the instance and return the saved entity. Do not add new dependencies.",
+                "returns": {
+                    "target": "storage",
+                    "method": "save_one",
+                    "arg": {
+                        "owner_id": "input.owner_id",
+                        "id": "EntityId::default()",
+                        "attack": "attack",
+                        "defense": "defense",
+                        "durability": "100",
+                        "equipped": "false",
+                        "hp": "hp",
+                        "item_id": "input.item_id",
+                        "inventory_id": "input.inventory_id",
+                        "magic_attack": "magic_attack",
+                        "quality": "0",
+                        "quantity": "quantity",
+                        "rolled_at": "rolled_at",
+                        "speed": "speed"
+                    },
+                    "on_err": "Unknown"
+                }
+            },
+            "UpdateItemInstance": {
+                "input": {
+                    "id": "EntityId",
+                    "item_id": "EntityId",
+                    "inventory_id": "EntityId",
+                    "owner_id": "UserId",
+                    "quantity": "i64",
+                    "attack": "i64",
+                    "defense": "i64",
+                    "magic_attack": "i64",
+                    "hp": "i64",
+                    "speed": "i64",
+                    "quality": "i64",
+                    "durability": "i64",
+                    "equipped": "bool",
+                    "rolled_at": "String"
+                },
+                "output": "ItemInstance",
+                "errors": [
+                    "NotFound",
+                    "Forbidden"
+                ],
+                "needs": {
+                    "permission": {
+                        "target": "item_instances",
+                        "action": "update"
+                    },
+                    "storage": "ItemInstance"
+                },
+                "returns": {
+                    "target": "storage",
+                    "method": "update_one",
+                    "arg": [
+                        "input.id",
+                        {
+                            "id": "input.id",
+                            "item_id": "input.item_id",
+                            "inventory_id": "input.inventory_id",
+                            "owner_id": "input.owner_id",
+                            "quantity": "input.quantity",
+                            "attack": "input.attack",
+                            "defense": "input.defense",
+                            "magic_attack": "input.magic_attack",
+                            "hp": "input.hp",
+                            "speed": "input.speed",
+                            "quality": "input.quality",
+                            "durability": "input.durability",
+                            "equipped": "input.equipped",
+                            "rolled_at": "input.rolled_at"
+                        }
+                    ],
+                    "on_err": "Unknown"
+                }
+            },
+            "DeleteItemInstance": {
+                "input": {
+                    "id": "EntityId"
+                },
+                "output": "ItemInstance",
+                "errors": [
+                    "NotFound",
+                    "Forbidden"
+                ],
+                "needs": {
+                    "permission": {
+                        "target": "item_instances",
+                        "action": "delete"
+                    },
+                    "storage": "ItemInstance"
+                },
+                "returns": {
+                    "target": "storage",
+                    "method": "delete",
+                    "arg": "input.id",
                     "on_err": "Unknown"
                 }
             },
@@ -207,9 +777,14 @@
                 },
                 "output": "Recipe",
                 "errors": [
-                    "NotFound"
+                    "NotFound",
+                    "Forbidden"
                 ],
                 "needs": {
+                    "permission": {
+                        "target": "recipes",
+                        "action": "read"
+                    },
                     "storage": "Recipe"
                 },
                 "returns": {
@@ -231,20 +806,44 @@
                         "fields": {
                             "id": "Primary",
                             "name": "String",
-                            "category": "String",
+                            "item_type": "String",
                             "rarity": "String",
+                            "description": "String",
+                            "equipment_slot": "String",
+                            "damage_type": "String",
+                            "consumable_effect": "String",
                             "stackable": "bool",
                             "max_stack": "i64",
-                            "sell_price": "i64"
+                            "sell_price": "i64",
+                            "min_attack": "i64",
+                            "max_attack": "i64",
+                            "min_defense": "i64",
+                            "max_defense": "i64",
+                            "min_magic_attack": "i64",
+                            "max_magic_attack": "i64",
+                            "min_hp": "i64",
+                            "max_hp": "i64",
+                            "min_speed": "i64",
+                            "max_speed": "i64"
                         }
                     },
                     {
-                        "name": "LootTable",
+                        "name": "ItemInstance",
                         "fields": {
                             "id": "Primary",
-                            "name": "String",
-                            "source": "String",
-                            "description": "String"
+                            "item_id": "EntityId",
+                            "inventory_id": "EntityId",
+                            "owner_id": "UserId",
+                            "quantity": "i64",
+                            "attack": "i64",
+                            "defense": "i64",
+                            "magic_attack": "i64",
+                            "hp": "i64",
+                            "speed": "i64",
+                            "quality": "i64",
+                            "durability": "i64",
+                            "equipped": "bool",
+                            "rolled_at": "String"
                         }
                     },
                     {

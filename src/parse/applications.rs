@@ -45,12 +45,19 @@ pub enum ReturnCall {
         limit: Option<u32>,
         offset: Option<u32>,
         predicates: Option<Vec<Predicate>>,
-        arg: Option<String>,
+        arg: Option<ReturnArg>,
     },
     InfrastructureCall {
         method: String,
         args: Option<Vec<String>>,
     },
+}
+
+#[derive(Debug)]
+pub enum ReturnArg {
+    Expr(String),
+    Mapping(std::collections::HashMap<String, String>),
+    Args(Vec<ReturnArg>),
 }
 
 #[derive(Debug)]
@@ -307,7 +314,39 @@ fn parse_use_case(name: &str, uc_json: &serde_json::Value) -> Result<Application
                         let method = obj.get("method").and_then(|m| m.as_str()).ok_or_else(|| format!("The returns for '{}' with target=storage must contain 'method'", name))?.to_string();
                         let limit = obj.get("limit").and_then(|n| n.as_u64()).and_then(|n| u32::try_from(n).ok());
                         let offset = obj.get("offset").and_then(|n| n.as_u64()).and_then(|n| u32::try_from(n).ok());
-                        let arg = obj.get("arg").and_then(|a| a.as_str()).map(String::from);
+                        let arg = if let Some(a_val) = obj.get("arg") {
+                            if a_val.is_string() {
+                                Some(ReturnArg::Expr(a_val.as_str().unwrap().to_string()))
+                            } else if a_val.is_object() {
+                                let mut map = std::collections::HashMap::new();
+                                for (k, v) in a_val.as_object().unwrap().iter() {
+                                    let s = v.as_str().ok_or_else(|| format!("The returns.arg mapping for '{}' must contain string expressions", name))?;
+                                    map.insert(k.clone(), s.to_string());
+                                }
+                                Some(ReturnArg::Mapping(map))
+                            } else if let Some(arr) = a_val.as_array() {
+                                let mut args = Vec::new();
+                                for item in arr {
+                                    if let Some(s) = item.as_str() {
+                                        args.push(ReturnArg::Expr(s.to_string()));
+                                    } else if let Some(map) = item.as_object() {
+                                        let mut mapping = std::collections::HashMap::new();
+                                        for (k, v) in map {
+                                            let s = v.as_str().ok_or_else(|| format!("The returns.arg array for '{}' must contain string expressions", name))?;
+                                            mapping.insert(k.clone(), s.to_string());
+                                        }
+                                        args.push(ReturnArg::Mapping(mapping));
+                                    } else {
+                                        return Err(format!("The returns.arg array for '{}' must contain only strings or objects", name));
+                                    }
+                                }
+                                Some(ReturnArg::Args(args))
+                            } else {
+                                return Err(format!("The returns.arg for '{}' must be a string or an object mapping", name));
+                            }
+                        } else {
+                            None
+                        };
                         let predicates = if let Some(preds) = obj.get("predicates") {
                             let arr = preds.as_array().ok_or_else(|| format!("The returns.predicates for '{}' must be an array", name))?;
                             let mut v = Vec::new();

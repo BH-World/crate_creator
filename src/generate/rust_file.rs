@@ -21,6 +21,24 @@ fn sorted_route_entries(routes: &HashMap<(String, HttpMethod), String>) -> Vec<(
     entries
 }
 
+fn render_route_path(path: &str) -> String {
+    path
+        .split('/')
+        .map(|segment| {
+            if segment.starts_with('{') && segment.ends_with('}') {
+                let inner = &segment[1..segment.len() - 1];
+
+                if let Some((name, _)) = inner.split_once(':') {
+                    return format!("{{{}}}", name);
+                }
+            }
+
+            segment.to_string()
+        })
+        .collect::<Vec<String>>()
+        .join("/")
+}
+
 #[derive(Debug)]
 pub struct RustRouteFileContent {
     pub headers: String,
@@ -198,11 +216,21 @@ impl ToString for RustRouteFileContent {
             error_arms = error_arms.join("\n")
         );
 
-        let params_str = if param_declarations.is_empty() {
-            String::new()
-        } else {
-            format!(",\n{}", param_declarations.join(",\n"))
-        };
+        let mut params_str = String::new();
+
+        if !body_param.is_empty() {
+            params_str.push_str(&body_param);
+        }
+
+        if !param_declarations.is_empty() {
+            if !params_str.is_empty() {
+                params_str.push_str(",\n");
+            } else {
+                params_str.push_str(",\n");
+            }
+
+            params_str.push_str(&param_declarations.join(",\n"));
+        }
 
         apply_template(
             include_str!("templates/rust_file/route.txt"),
@@ -266,7 +294,7 @@ impl ToString for RustPresenterFileContent {
             .join(",\n\t\t\t");
         let router_routes = route_entries
             .iter()
-            .map(|(path, route_call)| format!(".route(\"{}\", {})", path, route_call))
+            .map(|(path, route_call)| format!(".route(\"{}\", {})", render_route_path(path), route_call))
             .collect::<Vec<String>>()
             .join("\n\t\t\t");
 
@@ -283,5 +311,16 @@ impl ToString for RustPresenterFileContent {
                 ("__ROUTER_ROUTES__", &router_routes),
             ],
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::render_route_path;
+
+    #[test]
+    fn render_route_path_strips_type_annotations() {
+        assert_eq!(render_route_path("/instances/{id:EntityId}"), "/instances/{id}");
+        assert_eq!(render_route_path("/inventories/{inventory_id:EntityId}/instances"), "/inventories/{inventory_id}/instances");
     }
 }

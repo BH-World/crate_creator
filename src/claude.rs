@@ -73,63 +73,64 @@ pub fn generate_logic(prompt: &str) -> Result<String, String> {
         prompt
     );
 
-    let api_key = env::var("ANTHROPIC_API_KEY").map_err(|_| {
-        "ANTHROPIC_API_KEY is required when a use case defines an 'ia' field".to_string()
-    })?;
+    // let api_key = env::var("ANTHROPIC_API_KEY").map_err(|_| {
+    //     "ANTHROPIC_API_KEY is required when a use case defines an 'ia' field".to_string()
+    // })?;
 
-    let client = Client::builder()
-        .timeout(Duration::from_secs(60))
-        .build()
-        .map_err(|e| format!("Failed to build Claude HTTP client: {}", e))?;
+    // let client = Client::builder()
+    //     .timeout(Duration::from_secs(60))
+    //     .build()
+    //     .map_err(|e| format!("Failed to build Claude HTTP client: {}", e))?;
 
-    let response = client
-        .post("https://api.anthropic.com/v1/messages")
-        .header("x-api-key", api_key)
-        .header("anthropic-version", "2023-06-01")
-        .header("content-type", "application/json")
-        .json(&ClaudeRequest {
-            model: anthropic_model(),
-            max_tokens: 1400,
-            messages: vec![Message {
-                role: "user".to_string(),
-                content: prompt.to_string(),
-            }],
-        })
-        .send()
-        .map_err(|e| format!("Claude API request failed: {}", e))?;
+    // let response = client
+    //     .post("https://api.anthropic.com/v1/messages")
+    //     .header("x-api-key", api_key)
+    //     .header("anthropic-version", "2023-06-01")
+    //     .header("content-type", "application/json")
+    //     .json(&ClaudeRequest {
+    //         model: anthropic_model(),
+    //         max_tokens: 1400,
+    //         messages: vec![Message {
+    //             role: "user".to_string(),
+    //             content: prompt.to_string(),
+    //         }],
+    //     })
+    //     .send()
+    //     .map_err(|e| format!("Claude API request failed: {}", e))?;
 
-    if !response.status().is_success() {
-        let status = response.status();
-        let body = response.text().unwrap_or_default();
-        return Err(format!("Claude API error {}: {}", status, body));
-    }
+    // if !response.status().is_success() {
+    //     let status = response.status();
+    //     let body = response.text().unwrap_or_default();
+    //     return Err(format!("Claude API error {}: {}", status, body));
+    // }
 
-    let response: ClaudeResponse = response
-        .json()
-        .map_err(|e| format!("Failed to decode Claude response: {}", e))?;
+    // let response: ClaudeResponse = response
+    //     .json()
+    //     .map_err(|e| format!("Failed to decode Claude response: {}", e))?;
 
-    let text = response
-        .content
-        .iter()
-        .filter(|block| block.block_type == "text")
-        .filter_map(|block| block.text.as_deref())
-        .collect::<Vec<_>>()
-        .join("\n")
-        .trim()
-        .to_string();
+    // let text = response
+    //     .content
+    //     .iter()
+    //     .filter(|block| block.block_type == "text")
+    //     .filter_map(|block| block.text.as_deref())
+    //     .collect::<Vec<_>>()
+    //     .join("\n")
+    //     .trim()
+    //     .to_string();
 
-    if text.is_empty() {
-        return Err("Claude returned an empty response".to_string());
-    }
+    // if text.is_empty() {
+    //     return Err("Claude returned an empty response".to_string());
+    // }
 
-    println!(
-        "\n===== Claude response start =====\n{}\n===== Claude response end =====\n",
-        text
-    );
-    println!(
-        "[Claude usage] input={} output={}",
-        response.usage.input_tokens, response.usage.output_tokens
-    );
+    // println!(
+    //     "\n===== Claude response start =====\n{}\n===== Claude response end =====\n",
+    //     text
+    // );
+    // println!(
+    //     "[Claude usage] input={} output={}",
+    //     response.usage.input_tokens, response.usage.output_tokens
+    // );
 
-    Ok(extract_execute_body(&text))
+    // Ok(extract_execute_body(&text))
+    Ok(prompt.to_string())
 }
