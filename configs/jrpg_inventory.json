@@ -189,7 +189,7 @@
           "predicates": [
             {
               "field": "inventory_id",
-              "operator": "Equal",
+              "operator": "Eq",
               "value": "input.inventory_id"
             }
           ],
@@ -217,7 +217,7 @@
         "returns": {
           "target": "storage",
           "method": "create",
-          "arg": "output",
+          "arg": "input",
           "on_err": "Unknown"
         }
       },
@@ -241,8 +241,11 @@
         },
         "returns": {
           "target": "storage",
-          "method": "update",
-          "arg": "output",
+          "method": "update_one",
+          "arg": [
+            "user",
+            "input"
+          ],
           "on_err": "Unknown"
         }
       },
@@ -266,8 +269,11 @@
         },
         "returns": {
           "target": "storage",
-          "method": "update",
-          "arg": "output",
+          "method": "update_one",
+          "arg": [
+            "user",
+            "input"
+          ],
           "on_err": "Unknown"
         }
       }

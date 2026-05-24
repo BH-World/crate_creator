@@ -372,6 +372,45 @@ fn indent_block(block: &str, indent: &str) -> String {
         .join("\n")
 }
 
+fn sanitize_ai_logic(generated: &str) -> Option<String> {
+    let trimmed = generated.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    // If the model echoes the prompt/instructions instead of code, reject it.
+    let looks_like_prompt_echo = [
+        "You generate Rust code for a use case body",
+        "Function to implement:",
+        "Mission:",
+        "Constraints:",
+        "Skeleton:",
+    ]
+    .iter()
+    .any(|marker| trimmed.contains(marker));
+    if looks_like_prompt_echo {
+        return None;
+    }
+
+    let without_fences = if trimmed.starts_with("```") {
+        let mut lines = trimmed.lines();
+        let _ = lines.next();
+        let mut body_lines = lines.collect::<Vec<&str>>();
+        if body_lines.last().map(|line| line.trim()) == Some("```") {
+            body_lines.pop();
+        }
+        body_lines.join("\n").trim().to_string()
+    } else {
+        trimmed.to_string()
+    };
+
+    if without_fences.trim().is_empty() {
+        None
+    } else {
+        Some(without_fences)
+    }
+}
+
 fn build_ai_prompt(
     use_case: &ApplicationUseCase,
     created_domains: &CreatedDomains,
@@ -639,9 +678,7 @@ fn render_use_case_file(
             storage_entity, storage_entity
         );
 
-        let user_name = "user";
         let input_name = "input";
-        let impl_block = impl_block.replace("user: EntityId", &format!("{}: i64", user_name));
         let impl_block = impl_block.replace(
             "input: __USE_CASE__Input",
             &format!("{}: __USE_CASE__Input", input_name),
@@ -901,6 +938,8 @@ fn render_use_case_file(
         ],
     );
 
+    let default_permission_check = permission_check;
+    let default_execute_logic = execute_logic;
     let (permission_check, execute_logic) = if use_case.ia.is_some() {
         let generated = generate_logic(&build_ai_prompt(
             use_case,
@@ -908,9 +947,13 @@ fn render_use_case_file(
             &output_type,
             &skeleton,
         ))?;
-        (String::new(), indent_block(&generated, "        "))
+        if let Some(generated_logic) = sanitize_ai_logic(&generated) {
+            (String::new(), indent_block(&generated_logic, "        "))
+        } else {
+            (default_permission_check, default_execute_logic)
+        }
     } else {
-        (permission_check, execute_logic)
+        (default_permission_check, default_execute_logic)
     };
 
     Ok(apply_template(

@@ -160,7 +160,7 @@
                 "returns": {
                     "target": "storage",
                     "method": "create",
-                    "arg": "output",
+                    "arg": "input",
                     "on_err": "Unknown"
                 }
             },
@@ -181,7 +181,7 @@
                 "returns": {
                     "target": "storage",
                     "method": "update",
-                    "arg": "output",
+                    "arg": "input",
                     "on_err": "Unknown"
                 }
             },

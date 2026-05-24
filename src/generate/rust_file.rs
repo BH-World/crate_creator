@@ -203,12 +203,6 @@ impl ToString for RustRouteFileContent {
             }
         }
 
-        let body_param = if body_field_entries.is_empty() {
-            String::new()
-        } else {
-            format!(",\n        Json(body): Json<{}>", body_struct_name)
-        };
-
         let handler_body = format!(
             "{input_block}\n        match presenter.{use_case_attr}.execute(user_ctx.user_id, input).await {{\n            Ok(output) => Ok(Json(serde_json::json!(output))),\n            Err(e) => Err(match e {{\n{error_arms}\n            }}),\n        }}",
             input_block = input_block,
@@ -216,21 +210,22 @@ impl ToString for RustRouteFileContent {
             error_arms = error_arms.join("\n")
         );
 
-        let mut params_str = String::new();
-
-        if !body_param.is_empty() {
-            params_str.push_str(&body_param);
-        }
+        // Build params so that Path(...) parameters come before Json(body)
+        let mut params_list: Vec<String> = Vec::new();
 
         if !param_declarations.is_empty() {
-            if !params_str.is_empty() {
-                params_str.push_str(",\n");
-            } else {
-                params_str.push_str(",\n");
-            }
-
-            params_str.push_str(&param_declarations.join(",\n"));
+            params_list.extend(param_declarations.iter().cloned());
         }
+
+        if !body_field_entries.is_empty() {
+            params_list.push(format!("        Json(body): Json<{}>", body_struct_name));
+        }
+
+        let params_str = if params_list.is_empty() {
+            String::new()
+        } else {
+            format!(",\n{}", params_list.join(",\n"))
+        };
 
         apply_template(
             include_str!("templates/rust_file/route.txt"),
