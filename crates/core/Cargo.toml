@@ -1,0 +1,9 @@
+[package]
+name = "cc_core"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+thiserror = { workspace = true }
+heck      = { workspace = true }
+indexmap  = { workspace = true }

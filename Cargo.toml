@@ -1,14 +1,15 @@
-[package]
-name = "crate_creator"
-version = "0.1.0"
-edition = "2024"
-
 [workspace]
+members = [
+    "crates/core",
+    "crates/parser_json",
+    "crates/ai",
+    "crates/cli",
+]
+resolver = "2"
 
-[dependencies]
-dotenvy = "0.15"
-heck = "0.5.0"
-reqwest = { version = "0.13.3", features = ["blocking", "json", "rustls"] }
-serde = { version = "1.0.228", features = ["derive"] }
-serde_json = "1.0"
-tokio = "1.52.3"
+[workspace.dependencies]
+thiserror  = "2"
+serde      = { version = "1", features = ["derive"] }
+serde_json = "1"
+heck       = "0.5"
+indexmap   = "2"

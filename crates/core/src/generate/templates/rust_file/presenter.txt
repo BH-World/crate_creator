@@ -1,0 +1,35 @@
+__HEADERS__
+pub struct __STRUCT_NAME__<__TEMPLATE_NAMES__>
+where
+    __TEMPLATE_BOUNDS__
+{
+    __STRUCT_FIELDS__
+}
+
+impl<
+    __TEMPLATE_NAMES__
+> __STRUCT_NAME__<__TEMPLATE_NAMES__>
+where
+    __TEMPLATE_BOUNDS__
+{
+    pub fn new(
+        __CTOR_ARGS__
+    ) -> Self {
+        Self {
+            __CTOR_ASSIGNMENTS__
+        }
+    }
+}
+
+impl<
+    __TEMPLATE_NAMES__
+> HttpPresenter for __STRUCT_NAME__<__TEMPLATE_NAMES__>
+where
+    __TEMPLATE_BOUNDS__
+{
+    fn router(self: Arc<Self>) -> Router {
+        Router::new()
+            __ROUTER_ROUTES__
+            .with_state(self)
+    }
+}

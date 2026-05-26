@@ -1,0 +1,127 @@
+#![allow(unused_imports)]
+use crate::domains::__ENTITY__;
+use common::{SQLConnector, Storage, StorageListQuery, StoragePredicateOperator};
+__TYPE_IMPORT__
+__TRAIT_IMPORT__use sqlx::FromRow;
+
+#[derive(Debug, Clone, FromRow)]
+struct __ROW_STRUCT__ {
+__ROW_FIELDS__
+}
+
+fn __ROW_MAPPER__(row: __ROW_STRUCT__) -> Result<__ENTITY__, String> {
+    Ok(__ENTITY__::new(__CTOR_ARGS__))
+}
+
+#[derive(Clone)]
+pub struct __STRUCT__ {
+    db: SQLConnector,
+}
+
+impl __STRUCT__ {
+    pub fn new(db: SQLConnector) -> Self {
+        Self { db }
+    }
+}
+
+impl Storage<__ENTITY__> for __STRUCT__ {
+    async fn save_one(&self, data: __ENTITY__) -> Result<__ENTITY__, String> {
+__SAVE_ONE_BODY__
+    }
+
+    async fn save_many(&self, data: Vec<__ENTITY__>) -> Result<Vec<__ENTITY__>, String> {
+        let mut saved = Vec::with_capacity(data.len());
+        for item in data {
+            saved.push(self.save_one(item).await?);
+        }
+        Ok(saved)
+    }
+
+    async fn find_one(&self, id: EntityId) -> Result<Option<__ENTITY__>, String> {
+        let row = sqlx::query_as::<_, __ROW_STRUCT__>("__QUERY_SELECT_BY_ID__")
+            .bind(id)
+            .fetch_optional(self.db.pool())
+            .await
+            .map_err(|e| e.to_string())?;
+
+        row.map(__ROW_MAPPER__).transpose()
+    }
+
+    async fn find_many(&self, ids: Vec<EntityId>) -> Result<Vec<__ENTITY__>, String> {
+        if ids.is_empty() {
+            return Ok(vec![]);
+        }
+
+        let rows = sqlx::query_as::<_, __ROW_STRUCT__>("__QUERY_SELECT_MANY__")
+            .bind(&ids)
+            .fetch_all(self.db.pool())
+            .await
+            .map_err(|e| e.to_string())?;
+
+        rows.into_iter().map(__ROW_MAPPER__).collect()
+    }
+
+    async fn list(&self, query: StorageListQuery) -> Result<Vec<__ENTITY__>, String> {
+        let mut sql = String::from("__QUERY_SELECT_ALL__");
+
+        if !query.predicates.is_empty() {
+            sql.push_str(" WHERE ");
+            for (index, predicate) in query.predicates.iter().enumerate() {
+                if index > 0 {
+                    sql.push_str(" AND ");
+                }
+                sql.push_str(&format!(
+                    "{} {} ${}",
+                    predicate.field,
+                    &predicate.operator.to_string(),
+                    index + 1
+                ));
+            }
+        }
+
+        let limit_index = query.predicates.len() + 1;
+        let offset_index = query.predicates.len() + 2;
+        sql.push_str(&format!(" ORDER BY id LIMIT ${} OFFSET ${}", limit_index, offset_index));
+
+        let mut sql_query = sqlx::query_as::<_, __ROW_STRUCT__>(&sql);
+        for predicate in &query.predicates {
+            sql_query = sql_query.bind(&predicate.value);
+        }
+        sql_query = sql_query
+            .bind(query.limit)
+            .bind(query.offset);
+
+        let rows = sql_query
+            .fetch_all(self.db.pool())
+            .await
+            .map_err(|e| e.to_string())?;
+
+        rows.into_iter().map(__ROW_MAPPER__).collect()
+    }
+
+    async fn update_one(&self, id: EntityId, data: __ENTITY__) -> Result<__ENTITY__, String> {
+__UPDATE_ONE_BODY__
+    }
+
+    async fn delete(&self, id: EntityId) -> Result<__ENTITY__, String> {
+        let row = sqlx::query_as::<_, __ROW_STRUCT__>("__QUERY_DELETE_BY_ID__")
+            .bind(id)
+            .fetch_optional(self.db.pool())
+            .await
+            .map_err(|e| e.to_string())?;
+
+        match row {
+            Some(row) => __ROW_MAPPER__(row),
+            None => Err("record not found".to_string()),
+        }
+    }
+
+    async fn delete_many(&self, ids: Vec<EntityId>) -> Result<Vec<__ENTITY__>, String> {
+        let rows = sqlx::query_as::<_, __ROW_STRUCT__>("__QUERY_DELETE_BY_ID__")
+            .bind(ids)
+            .fetch_all(self.db.pool())
+            .await
+            .map_err(|e| e.to_string())?;
+        rows.into_iter().map(__ROW_MAPPER__).collect()
+    }
+}

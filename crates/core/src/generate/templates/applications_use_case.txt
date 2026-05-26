@@ -1,0 +1,22 @@
+__IMPORTS__
+
+#[allow(unused_variables)]
+
+pub struct __USE_CASE__Input {
+__INPUT_FIELDS__
+}
+
+#[derive(serde::Serialize)]
+pub struct __USE_CASE__Output {
+__OUTPUT_FIELDS__
+}
+
+pub enum __USE_CASE__Error {
+__ERROR_VARIANTS__
+}
+
+__TRAIT_DECL__
+
+__STRUCT_DECL__
+
+__IMPL_BLOCK__
