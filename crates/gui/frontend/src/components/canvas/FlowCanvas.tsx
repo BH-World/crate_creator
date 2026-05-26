@@ -4,17 +4,18 @@ import {
   Controls,
   MiniMap,
   ReactFlow,
-  addEdge,
   useEdgesState,
   useNodesState,
   useReactFlow,
   type Connection,
+  type EdgeChange,
   type EdgeTypes,
   type NodeTypes,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect } from "react";
 import { useGraphStore } from "../../store/graph";
+import { usePositionStore } from "../../store/positions";
 import { graphToFlow } from "../../hooks/useGraph";
 import { EntityNode } from "./nodes/EntityNode";
 import { RouteNode } from "./nodes/RouteNode";
@@ -43,63 +44,106 @@ interface FlowCanvasProps {
 
 export function FlowCanvas({ onNodeSelect }: FlowCanvasProps) {
   const graph = useGraphStore((s) => s.graph);
+  const positions = usePositionStore((s) => s.positions);
+  const savePosition = usePositionStore((s) => s.save);
+
+  // Store actions
   const addEntity = useGraphStore((s) => s.addEntity);
   const addUseCase = useGraphStore((s) => s.addUseCase);
   const addRoute = useGraphStore((s) => s.addRoute);
   const addStorageEntity = useGraphStore((s) => s.addStorageEntity);
   const linkRouteToUseCase = useGraphStore((s) => s.linkRouteToUseCase);
   const addStorageNeed = useGraphStore((s) => s.addStorageNeed);
+  const addPermissionNeed = useGraphStore((s) => s.addPermissionNeed);
+  const removeStorageNeed = useGraphStore((s) => s.removeStorageNeed);
+  const removePermissionNeed = useGraphStore((s) => s.removePermissionNeed);
+  const disconnectRoute = useGraphStore((s) => s.disconnectRoute);
 
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
   const { screenToFlowPosition } = useReactFlow();
 
-  // Track manually-dragged positions so they survive graph updates
-  const savedPositions = useRef<Map<string, { x: number; y: number }>>(new Map());
-
+  // ── Single source of truth sync ───────────────────────────────────────────
+  // React Flow state is a pure view of (graph, positions). Nothing else writes to it.
   useEffect(() => {
-    const { nodes: newNodes, edges: newEdges } = graphToFlow(graph);
-    setNodes((prev) => {
-      const posMap = new Map(prev.map((n) => [n.id, n.position]));
-      // Merge saved positions (from drag) into pos map
-      savedPositions.current.forEach((pos, id) => posMap.set(id, pos));
-      return newNodes.map((n) => ({
-        ...n,
-        position: posMap.get(n.id) ?? n.position,
-      }));
-    });
-    setEdges(newEdges);
-  }, [graph, setNodes, setEdges]);
+    const { nodes: n, edges: e } = graphToFlow(graph, positions);
+    setNodes(n);
+    setEdges(e);
+  }, [graph, positions, setNodes, setEdges]);
 
-  // Save positions after user drags
-  const onNodesChangeWrapper: typeof onNodesChange = useCallback(
-    (changes) => {
+  // ── Save dragged positions (does NOT write to graph store) ────────────────
+  const onNodesChangeWrapped = useCallback(
+    (changes: Parameters<typeof onNodesChange>[0]) => {
       onNodesChange(changes);
       for (const c of changes) {
         if (c.type === "position" && c.position) {
-          savedPositions.current.set(c.id, c.position);
+          savePosition(c.id, c.position);
         }
       }
     },
-    [onNodesChange]
+    [onNodesChange, savePosition],
   );
 
+  // ── onConnect: only mutates the graph store, NEVER calls setEdges ─────────
   const onConnect = useCallback(
     (params: Connection) => {
-      const { source, target } = params;
+      const { source, target, sourceHandle } = params;
       if (!source || !target) return;
 
       if (source.startsWith("route-") && target.startsWith("usecase-")) {
         linkRouteToUseCase(source.slice("route-".length), target.slice("usecase-".length));
-      } else if (source.startsWith("usecase-") && target.startsWith("entity-")) {
-        addStorageNeed(source.slice("usecase-".length), target.slice("entity-".length));
+      } else if (source.startsWith("usecase-")) {
+        const ucName = source.slice("usecase-".length);
+        if (sourceHandle === "permission-out") {
+          const targetName = target.startsWith("entity-")
+            ? target.slice("entity-".length)
+            : target.slice("storage-".length);
+          addPermissionNeed(ucName, targetName);
+        } else {
+          const entityName = target.startsWith("entity-")
+            ? target.slice("entity-".length)
+            : target.slice("storage-".length);
+          addStorageNeed(ucName, entityName);
+        }
+      } else if (source.startsWith("storage-") && target.startsWith("usecase-")) {
+        addStorageNeed(target.slice("usecase-".length), source.slice("storage-".length));
       }
-
-      setEdges((eds) => addEdge(params, eds));
+      // No setEdges call — the useEffect above rebuilds edges from the updated graph.
     },
-    [linkRouteToUseCase, addStorageNeed, setEdges]
+    [linkRouteToUseCase, addStorageNeed, addPermissionNeed],
   );
 
+  // ── onEdgesChange: propagate selection; handle deletions via graph store ──
+  const onEdgesChangeWrapped = useCallback(
+    (changes: EdgeChange[]) => {
+      // Pass selection/other non-removal changes through normally
+      const passThrough = changes.filter((c) => c.type !== "remove");
+      if (passThrough.length > 0) onEdgesChange(passThrough);
+
+      // Handle deletions by updating the graph store (which triggers the useEffect)
+      for (const c of changes) {
+        if (c.type !== "remove") continue;
+        const edge = edges.find((e) => e.id === c.id);
+        if (!edge) continue;
+        const { source, target } = edge;
+
+        if (source.startsWith("route-") && target.startsWith("usecase-")) {
+          disconnectRoute(source.slice("route-".length));
+        } else if (source.startsWith("usecase-") && target.startsWith("entity-")) {
+          if (edge.type === "permissionEdge") {
+            removePermissionNeed(source.slice("usecase-".length), target.slice("entity-".length));
+          } else {
+            removeStorageNeed(source.slice("usecase-".length), target.slice("entity-".length));
+          }
+        } else if (source.startsWith("usecase-") && target.startsWith("storage-")) {
+          removeStorageNeed(source.slice("usecase-".length), target.slice("storage-".length));
+        }
+      }
+    },
+    [edges, onEdgesChange, disconnectRoute, removeStorageNeed, removePermissionNeed],
+  );
+
+  // ── Drag from NodePalette ─────────────────────────────────────────────────
   const onDragOver = useCallback((e: React.DragEvent) => {
     e.preventDefault();
     e.dataTransfer.dropEffect = "move";
@@ -116,13 +160,13 @@ export function FlowCanvas({ onNodeSelect }: FlowCanvasProps) {
       switch (type) {
         case "entityNode": {
           const name = `Entity_${uid}`;
-          savedPositions.current.set(`entity-${name}`, dropPos);
+          savePosition(`entity-${name}`, dropPos);
           addEntity(name);
           break;
         }
         case "useCaseNode": {
           const name = `UseCase_${uid}`;
-          savedPositions.current.set(`usecase-${name}`, dropPos);
+          savePosition(`usecase-${name}`, dropPos);
           addUseCase(name);
           break;
         }
@@ -131,13 +175,13 @@ export function FlowCanvas({ onNodeSelect }: FlowCanvasProps) {
           break;
         case "storageNode": {
           const name = `Storage_${uid}`;
-          savedPositions.current.set(`storage-${name}`, dropPos);
+          savePosition(`storage-${name}`, dropPos);
           addStorageEntity(name);
           break;
         }
       }
     },
-    [screenToFlowPosition, addEntity, addUseCase, addRoute, addStorageEntity]
+    [screenToFlowPosition, savePosition, addEntity, addUseCase, addRoute, addStorageEntity],
   );
 
   return (
@@ -147,8 +191,8 @@ export function FlowCanvas({ onNodeSelect }: FlowCanvasProps) {
         edges={edges}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
-        onNodesChange={onNodesChangeWrapper}
-        onEdgesChange={onEdgesChange}
+        onNodesChange={onNodesChangeWrapped}
+        onEdgesChange={onEdgesChangeWrapped}
         onConnect={onConnect}
         onNodeClick={(_, node) => onNodeSelect(node.id)}
         onPaneClick={() => onNodeSelect(null)}

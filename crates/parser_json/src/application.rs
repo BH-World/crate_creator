@@ -364,13 +364,14 @@ fn generate_templates(name: &str, needs: &[ApplicationNeeds]) -> HashMap<String,
     for need in needs {
         match need {
             ApplicationNeeds::Storage(_) => {
-                templates.insert(format!("{}Storage", name), format!("{}StorageTrait", name));
+                let key = format!("{}Storage", name);
+                let val = format!("{}StorageTrait", name);
+                eprintln!("[parser_json] Generated template mapping: {} -> {}", key, val);
+                templates.insert(key, val);
             }
             ApplicationNeeds::Permission(_) => {
-                templates.insert(
-                    "PermissionService".to_string(),
-                    "PermissionServiceTrait".to_string(),
-                );
+                eprintln!("[parser_json] Generated template mapping: PermissionService -> PermissionServiceTrait");
+                templates.insert("PermissionService".to_string(), "PermissionServiceTrait".to_string());
             }
         }
     }

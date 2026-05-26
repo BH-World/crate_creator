@@ -15,6 +15,7 @@ export function EntityNode({ data, selected }: NodeProps) {
       } ${hasError ? "ring-2 ring-red-500" : ""}`}
     >
       <Handle type="target" position={Position.Left} id="storage-in" />
+      <Handle type="source" position={Position.Bottom} id="storage-out" />
       <div className="flex items-center justify-between px-3 py-2 rounded-t-lg bg-entity/10 border-b border-entity/30">
         <span className="text-xs font-bold text-entity uppercase tracking-wide">Entity</span>
         <button

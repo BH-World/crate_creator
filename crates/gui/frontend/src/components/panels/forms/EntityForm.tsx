@@ -43,11 +43,11 @@ export function EntityForm({ entity }: { entity: DomainEntity }) {
   });
 
   return (
-    <form onBlur={onBlur} className="space-y-3">
+    <form className="space-y-3" onSubmit={(e) => e.preventDefault()}>
       <h3 className="font-semibold text-sm text-entity">Entity</h3>
       <div>
         <label className="text-xs text-gray-600">Name</label>
-        <input {...register("name")} className="w-full border rounded px-2 py-1 text-sm mt-0.5" />
+        <input {...register("name")} onBlur={onBlur} className="w-full border rounded px-2 py-1 text-sm mt-0.5" />
       </div>
       <div>
         <div className="flex justify-between items-center mb-1">
@@ -65,9 +65,10 @@ export function EntityForm({ entity }: { entity: DomainEntity }) {
             <input
               {...register(`fields.${i}.key`)}
               placeholder="name"
+              onBlur={onBlur}
               className="flex-1 border rounded px-2 py-1 text-xs"
             />
-            <select {...register(`fields.${i}.value`)} className="flex-1 border rounded px-1 py-1 text-xs">
+            <select {...register(`fields.${i}.value`)} onBlur={onBlur} className="flex-1 border rounded px-1 py-1 text-xs">
               {FIELD_TYPES.map((t) => (
                 <option key={t} value={t}>{t}</option>
               ))}

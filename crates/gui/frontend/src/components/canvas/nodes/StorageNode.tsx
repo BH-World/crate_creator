@@ -14,7 +14,8 @@ export function StorageNode({ data, selected }: NodeProps) {
         selected ? "border-storage" : "border-storage/50"
       } ${hasError ? "ring-2 ring-red-500" : ""}`}
     >
-      <Handle type="target" position={Position.Right} id="entity-in" />
+      <Handle type="target" position={Position.Left} id="storage-in" />
+      <Handle type="source" position={Position.Right} id="storage-out" />
       <div className="flex items-center justify-between px-3 py-2 rounded-t-lg bg-storage/10 border-b border-storage/30">
         <span className="text-xs font-bold text-storage uppercase tracking-wide">PSQL</span>
         <button

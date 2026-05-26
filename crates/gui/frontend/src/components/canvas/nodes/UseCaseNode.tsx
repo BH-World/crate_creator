@@ -18,6 +18,7 @@ export function UseCaseNode({ data, selected }: NodeProps) {
       } ${hasError ? "ring-2 ring-red-500" : ""}`}
     >
       <Handle type="target" position={Position.Left} id="route-in" />
+      <Handle type="target" position={Position.Left} id="storage-in" />
       <div className="flex items-center justify-between px-3 py-2 rounded-t-lg bg-usecase/10 border-b border-usecase/30">
         <span className="text-xs font-bold text-usecase uppercase tracking-wide">Use Case</span>
         <button

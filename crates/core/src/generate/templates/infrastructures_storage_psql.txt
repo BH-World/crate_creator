@@ -26,6 +26,7 @@ impl __STRUCT__ {
 
 impl Storage<__ENTITY__> for __STRUCT__ {
     async fn save_one(&self, data: __ENTITY__) -> Result<__ENTITY__, String> {
+        eprintln!("[storage::__STRUCT__] save_one called");
 __SAVE_ONE_BODY__
     }
 
@@ -38,6 +39,7 @@ __SAVE_ONE_BODY__
     }
 
     async fn find_one(&self, id: EntityId) -> Result<Option<__ENTITY__>, String> {
+        eprintln!("[storage::__STRUCT__] find_one id={}", id);
         let row = sqlx::query_as::<_, __ROW_STRUCT__>("__QUERY_SELECT_BY_ID__")
             .bind(id)
             .fetch_optional(self.db.pool())
@@ -48,6 +50,7 @@ __SAVE_ONE_BODY__
     }
 
     async fn find_many(&self, ids: Vec<EntityId>) -> Result<Vec<__ENTITY__>, String> {
+        eprintln!("[storage::__STRUCT__] find_many ids_count={}", ids.len());
         if ids.is_empty() {
             return Ok(vec![]);
         }
@@ -62,6 +65,7 @@ __SAVE_ONE_BODY__
     }
 
     async fn list(&self, query: StorageListQuery) -> Result<Vec<__ENTITY__>, String> {
+        eprintln!("[storage::__STRUCT__] list limit={} offset={} predicates={}", query.limit, query.offset, query.predicates.len());
         let mut sql = String::from("__QUERY_SELECT_ALL__");
 
         if !query.predicates.is_empty() {
@@ -100,10 +104,12 @@ __SAVE_ONE_BODY__
     }
 
     async fn update_one(&self, id: EntityId, data: __ENTITY__) -> Result<__ENTITY__, String> {
+        eprintln!("[storage::__STRUCT__] update_one id={}", id);
 __UPDATE_ONE_BODY__
     }
 
     async fn delete(&self, id: EntityId) -> Result<__ENTITY__, String> {
+        eprintln!("[storage::__STRUCT__] delete id={}", id);
         let row = sqlx::query_as::<_, __ROW_STRUCT__>("__QUERY_DELETE_BY_ID__")
             .bind(id)
             .fetch_optional(self.db.pool())

@@ -6,8 +6,8 @@
   "build": {
     "frontendDist": "../frontend/dist",
     "devUrl": "http://localhost:5173",
-    "beforeDevCommand": "cd frontend && npm run dev",
-    "beforeBuildCommand": "cd frontend && npm run build"
+    "beforeDevCommand": "sh -c \"cd frontend 2>/dev/null || cd crates/gui/frontend; npm run dev\"",
+    "beforeBuildCommand": "sh -c \"cd frontend 2>/dev/null || cd crates/gui/frontend; npm run build\""
   },
   "app": {
     "windows": [
@@ -29,6 +29,6 @@
     "icon": []
   },
   "plugins": {
-    "dialog": {}
+    "dialog": null
   }
 }

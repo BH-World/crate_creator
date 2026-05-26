@@ -23,6 +23,8 @@ pub fn write_file(path: &str, content: &str) -> Result<(), GenerateError> {
     }
 
     let final_content = out_lines.join("\n");
+    // Log write for debugging persistence/trait generation
+    println!("[core::generate] Writing file: {} ({} bytes)", path, final_content.len());
     std::fs::write(path, final_content).map_err(|source| GenerateError::Io {
         path: path.to_string(),
         source,

@@ -251,9 +251,13 @@ fn generate_templates(name: &str, needs: &[ApplicationNeeds]) -> HashMap<String,
     for need in needs {
         match need {
             ApplicationNeeds::Storage(_entity_name) => {
-                templates.insert(format!("{}Storage", name), format!("{}StorageTrait", name));
+                let key = format!("{}Storage", name);
+                let val = format!("{}StorageTrait", name);
+                eprintln!("[parse] Generated template mapping: {} -> {}", key, val);
+                templates.insert(key, val);
             }
             ApplicationNeeds::Permission(_) => {
+                eprintln!("[parse] Generated template mapping: PermissionService -> PermissionServiceTrait");
                 templates.insert(
                     "PermissionService".to_string(),
                     "PermissionServiceTrait".to_string(),

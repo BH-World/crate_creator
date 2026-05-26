@@ -26,6 +26,8 @@ pub fn create_file(path: &str, content: &str) -> Result<(), String> {
     }
 
     let final_content = out_lines.join("\n");
+    // Log file creation for traceability
+    println!("[generator] Creating file: {} ({} bytes)", path, final_content.len());
     std::fs::write(path, final_content).map_err(|e| format!("Error creating file: {}", e))
 }
 

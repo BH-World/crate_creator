@@ -35,11 +35,11 @@ export function StorageForm({ entity }: { entity: PsqlEntity }) {
   });
 
   return (
-    <form onBlur={onBlur} className="space-y-3">
+    <form className="space-y-3" onSubmit={(e) => e.preventDefault()}>
       <h3 className="font-semibold text-sm text-storage">PSQL Entity</h3>
       <div>
         <label className="text-xs text-gray-600">Name</label>
-        <input {...register("name")} className="w-full border rounded px-2 py-1 text-sm mt-0.5" />
+        <input {...register("name")} onBlur={onBlur} className="w-full border rounded px-2 py-1 text-sm mt-0.5" />
       </div>
       <div>
         <div className="flex justify-between items-center mb-1">
@@ -50,8 +50,8 @@ export function StorageForm({ entity }: { entity: PsqlEntity }) {
         </div>
         {fields.map((f, i) => (
           <div key={f.id} className="flex gap-1 mb-1">
-            <input {...register(`fields.${i}.key`)} placeholder="column" className="flex-1 border rounded px-2 py-0.5 text-xs font-mono" />
-            <select {...register(`fields.${i}.value`)} className="flex-1 border rounded px-1 py-0.5 text-xs">
+            <input {...register(`fields.${i}.key`)} placeholder="column" onBlur={onBlur} className="flex-1 border rounded px-2 py-0.5 text-xs font-mono" />
+            <select {...register(`fields.${i}.value`)} onBlur={onBlur} className="flex-1 border rounded px-1 py-0.5 text-xs">
               {PSQL_TYPES.map((t) => <option key={t}>{t}</option>)}
             </select>
             <button type="button" onClick={() => remove(i)} className="text-red-400 text-xs">×</button>
