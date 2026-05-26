@@ -1,0 +1,16 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer components {
+  .btn-sm {
+    @apply text-xs border border-gray-300 bg-white hover:bg-gray-50 text-gray-700 px-2.5 py-1 rounded font-medium transition-colors;
+  }
+}
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}

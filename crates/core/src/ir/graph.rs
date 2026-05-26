@@ -1,7 +1,7 @@
 use super::{CrateAdapter, CrateApplication, CrateDomain, CrateInfrastructure};
 
 /// The complete intermediate representation of a crate to be generated.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct CrateGraph {
     pub name: String,
     pub path: String,

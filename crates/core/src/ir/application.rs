@@ -1,28 +1,28 @@
 use std::collections::HashMap;
 
 /// Input/output type descriptor.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub enum IOKind {
     Value(String),
     Option(String),
 }
 
 /// A permission requirement on a use case.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct UserPermission {
     pub target: String,
     pub action: String,
 }
 
 /// Use case dependency: permission check or storage entity.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub enum ApplicationNeeds {
     Permission(UserPermission),
     Storage(String),
 }
 
 /// A predicate for storage list queries.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Predicate {
     pub field: String,
     pub operator: String,
@@ -30,7 +30,7 @@ pub struct Predicate {
 }
 
 /// Argument to a return call.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub enum ReturnArg {
     Expr(String),
     Mapping(HashMap<String, String>),
@@ -38,7 +38,7 @@ pub enum ReturnArg {
 }
 
 /// The kind of call in a return specification.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub enum ReturnCall {
     Expr(String),
     StorageCall {
@@ -55,7 +55,7 @@ pub enum ReturnCall {
 }
 
 /// Specifies how the use case execute method should return.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct ReturnSpec {
     pub call: ReturnCall,
     pub on_err: Option<String>,
@@ -63,7 +63,7 @@ pub struct ReturnSpec {
 }
 
 /// A single use case definition.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct ApplicationUseCase {
     pub name: String,
     /// Optional AI prompt to generate the execute body.
@@ -84,7 +84,7 @@ impl ApplicationUseCase {
 }
 
 /// A collection of use cases in an application layer.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct CrateApplication {
     pub use_cases: Vec<ApplicationUseCase>,
 }

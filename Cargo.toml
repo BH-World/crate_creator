@@ -4,6 +4,7 @@ members = [
     "crates/parser_json",
     "crates/ai",
     "crates/cli",
+    "crates/gui",
 ]
 resolver = "2"
 

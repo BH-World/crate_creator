@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::fmt;
 
 /// HTTP method variants.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum HttpMethod {
     GET,
     POST,
@@ -24,13 +24,13 @@ impl fmt::Display for HttpMethod {
 }
 
 /// Supported authentication kinds.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub enum AuthKind {
     JWT,
 }
 
 /// A use case invocation from an HTTP route.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct UseCaseCall {
     pub name: String,
     pub params: Vec<String>,
@@ -39,14 +39,14 @@ pub struct UseCaseCall {
 }
 
 /// A route-level dependency: authentication or a use case call.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub enum HttpRouteNeed {
     Auth(AuthKind),
     UseCase(UseCaseCall),
 }
 
 /// A single HTTP route definition.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct HttpRoute {
     pub method: HttpMethod,
     pub name: String,
@@ -55,19 +55,19 @@ pub struct HttpRoute {
 }
 
 /// Configuration for the HTTP adapter.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct HttpAdapterConfig {
     pub routes: Vec<HttpRoute>,
 }
 
 /// Supported adapter types.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub enum AdapterType {
     Http(HttpAdapterConfig),
 }
 
 /// An adapter layer entry.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct CrateAdapter {
     pub adapter_type: AdapterType,
 }
